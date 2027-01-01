@@ -3181,8 +3181,28 @@ panel, in Chrome.
   request using fake DNS and HTTP. Only the approving account saw the saved text. A reserved
   address received no request. An update cleared both approvals. Both dashboard templates
   displayed markup as text and omitted the widget in a single-node view.
-- [ ] **MD8** — On a disposable installation, check an hourly module across a real hour boundary
-  with a controlled public HTTPS endpoint, then revoke its schedule and feed.
+- [x] **MD8** — 2027-01-01, disposable rc.6 candidate (9e3bf9a0), signed test module, two
+  Owners, SQLite and file cache. Times in UTC. Two manual invocations at 09:13:47 made
+  one real GET to https://registry.npmjs.org/vue/3.5.24. At 10:00:00 the scheduler
+  made one more. Both returned HTTP 200 and the module verified the package and version
+  before returning 204. A repeat at 10:00:30 sent nothing. Only the approving Owner saw
+  the card. We revoked both approvals at 10:00:31. At 11:00 the scheduler ran again.
+  At 11:00:30 the totals were still two reads and two successful module runs.
+  No simulated HTTP, DNS or clock. An earlier GitHub Raw trial succeeded once and timed
+  out on a fresh run (502). The npm endpoint was used for both hour boundaries.
+- [x] **MD9** — 2027-01-01, rc.6 candidate. Upgraded disposable rc.5 schemas on MariaDB
+  10.11.20, 11.8.10 and 13.1.2. All three migrations completed on each version. No automatic
+  node, feed or schedule grant appeared. The old shared entry remained hidden. Two Owners
+  wrote independent values under the same key. Deleting one Owner removed just that row
+  and retained the other Owner's value and the original shared row. Repeated with the SDK
+  changes at e3e89063. Billing reports were off and there was no queued setup grant.
+  Seeding a private schema preserved the old key. A quota failure on the second write
+  rolled back both the first write and the revision on all three databases.
+- [x] **MD10** — 2027-01-01. The server report example returned 200 using its offline
+  fixture. Coverage includes denied roles (including Owner), invalidated asset tokens,
+  stale resource links, billing ownership and both token scopes, replacement of a queued
+  setup approval and replay of a completed job. The 27 module tests passed. Both bundled
+  layouts tested role selection and the default-off billing and setup controls.
 
 These checks used the 1.1.0-rc.4 development build at `5aef9a17`, with a disposable owner and SQLite.
 
