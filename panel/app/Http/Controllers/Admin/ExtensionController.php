@@ -16,6 +16,7 @@ use App\Http\Requests\Admin\ExtensionPackageRequest;
 use App\Models\AuditLog;
 use App\Models\Extension;
 use App\Models\ExtensionPublisher;
+use App\Models\Node;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +34,12 @@ final class ExtensionController extends Controller
     public function index(Request $request, ExtensionCenter $center, Publishers $publishers, #[CurrentUser] User $user): Response
     {
         return Inertia::render('admin/extensions/Index', [
-            'extensions' => $center->installed(),
+            'extensions' => $installed = $center->installed(),
+            'moduleAccess' => $user->isOwner() && collect($installed)->contains(fn ($row) => ! empty($row['details']['permissions']))
+                ? ['nodes' => Node::query()->inScope()->with('cluster:id,name')->orderBy('name')->get()->map(fn (Node $node) => [
+                    'id' => $node->id, 'name' => $node->cluster->name.' / '.$node->name,
+                ]), 'selected' => Extension::query()->installed()->get(['key', 'module_nodes'])->mapWithKeys(fn (Extension $e) => [$e->key => $e->module_nodes ?? []])]
+                : null,
             'inspection' => $request->session()->get('extension_inspection'),
             'catalog' => $center->catalog(),
             'publishers' => $publishers->listing(),
@@ -146,6 +152,18 @@ final class ExtensionController extends Controller
         $this->toast('success', 'Extension uninstalled.');
 
         return to_route('admin.extensions.index');
+    }
+
+    public function scope(Request $request, Extension $extension, #[CurrentUser] User $user): RedirectResponse
+    {
+        abort_unless($user->isOwner() && $extension->currentVersion?->parsedManifest()->module !== null, 403);
+        $data = $request->validate(['nodes' => 'present|array|list|max:10000', 'nodes.*' => 'integer|distinct']);
+        $ids = Node::query()->inScope()->whereKey($data['nodes'])->pluck('id')->all();
+        abort_unless(count($ids) === count($data['nodes']), 422);
+        $extension->forceFill(['module_nodes' => $ids])->save();
+        AuditLog::record('extension.scope_changed', $user, $extension, ['extension' => $extension->key, 'nodes' => $ids], $request->ip());
+
+        return back();
     }
 
     public function state(Request $request, Extension $extension, #[CurrentUser] User $user): RedirectResponse

@@ -261,6 +261,11 @@ the scheduler runs `extensions:collect` every minute.
 
 ## Panel modules
 
+On *Extensions*, an Owner opens *Module access* for the module, checks the nodes and saves.
+By default even an Owner sees no inventory through a module. Each request uses only the selected
+nodes within the caller's scope, their servers and parent clusters and locations, subject to
+the declared permissions. Removing the extension resets this selection.
+
 For a panel with extension API `1.1`, set `api` to `"1.1"` and add the `module` object from
 [ADR 0115 §3](../adr/0115-panel-modules.md#3-manifest). Leave out both `connection` and `requests` if
 the package has no devices. The example below answers the two routes in that manifest. Its page files
@@ -296,7 +301,7 @@ final class Extension implements ModuleExtension
         if (! is_string($note) || strlen($note) > 500) {
             return new ModuleResponse(null, 422);
         }
-        $panel->store->put('shared-note', $note);
+        $panel->store->put('my-note', $note);
 
         return new ModuleResponse(null, 204);
     }
@@ -317,8 +322,8 @@ Allow 15 seconds, 100 service calls, 256 KiB of input and 2 MiB for the answer.
   `status` and `memory_bytes` for nodes, `type` for clusters and `country_code` for locations.
 - `$panel->store->list()` lists keys. `get($key)` gives the value or null.
   `put($key, $value)` and `delete($key)` require a route with `manage: true`.
-  Use a write method for changes. The store is shared by **all users of this module**, including
-  administrators with different scopes. Keep secrets and scoped inventory out of it.
+  The store is private to each administrator and module. Old shared entries have no known author
+  and remain inaccessible until history is deleted. Keep secrets and scoped inventory out of it.
   Keys may have 100 characters, values 64 KiB, with 1,000 keys and 8 MiB total.
   Values survive uninstall until an administrator deletes the extension's history.
 

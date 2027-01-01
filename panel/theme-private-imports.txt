@@ -312,8 +312,8 @@ SDK imports: DeviceFormProps, DeviceLimitsProps, DevicePartGroup, DeviceParts, D
 
 Phase 3 | pages/admin/extensions/Index.vue | covered
 Installed extensions, looking at a signed package before installing it, repair and removal.
-Inputs: extensions, catalog, publishers, inspection, manage, owner, confirmed
-Controller routes: @/routes/admin/extensions:catalog,inspect,publisher,store,unlock
+Inputs: extensions, catalog, publishers, inspection, manage, owner, moduleAccess?, confirmed
+Controller routes: @/routes/admin/extensions:catalog,inspect,publisher,scope,store,unlock
 SDK imports: ExtensionDetails, ExtensionsProps, StatusTone, mergeClasses, screenLinks, useExtensions, useFormatters, useLocale
 
 Phase 3 | pages/admin/storage/Index.vue | covered

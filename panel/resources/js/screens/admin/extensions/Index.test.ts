@@ -173,6 +173,24 @@ it('asks for the password before trust is changed', () => {
     expect(visit.mock.calls[1][1]).toMatchObject({ data: { trusted: false } });
 });
 
+it('sends only the selected nodes and can revoke them all', () => {
+    const form = document.createElement('form');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.name = 'nodes';
+    box.value = '17';
+    form.append(box);
+    form.addEventListener('submit', (event) => {
+        useExtensions(props()).saveScope('sample', event);
+    });
+    box.checked = true;
+    form.dispatchEvent(new Event('submit'));
+    expect(visit.mock.calls[0][1]).toMatchObject({ data: { nodes: [17] } });
+    box.checked = false;
+    form.dispatchEvent(new Event('submit'));
+    expect(visit.mock.calls[1][1]).toMatchObject({ data: { nodes: [] } });
+});
+
 it('says why an action was refused', () => {
     expect(useExtensions(props()).refusal.value).toBeNull();
     errors.package = 'Other extensions need it.';

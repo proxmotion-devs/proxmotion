@@ -10,6 +10,7 @@ use App\Models\Location;
 use App\Models\Node;
 use App\Models\Server;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /** The process is untrusted, even when it bypasses Panel and writes to its pipe directly. */
@@ -42,14 +43,26 @@ final readonly class ModuleServices
                 'name' => $this->user->name, 'locale' => app()->getLocale(),
                 'permissions' => array_values(array_filter($this->module->permissions, $this->user->hasPermission(...))),
             ],
-            'server' => Server::query()->inScope()->where('uuid', self::uuid($call['uuid'] ?? null))->toBase()->first(self::SERVER),
+            'server' => Server::query()->inScope()->whereIn('node_id', $this->nodes()->select('id'))->where('uuid', self::uuid($call['uuid'] ?? null))->toBase()->first(self::SERVER),
             'servers' => $this->servers($call['filters'] ?? [], $call['page'] ?? 1),
-            'nodes' => Node::query()->inScope()->orderBy('id')->toBase()->get(['uuid', 'name', 'status', 'memory_bytes']),
-            'clusters' => Cluster::query()->inScope()->orderBy('id')->toBase()->get(['uuid', 'name', 'type']),
-            'locations' => Location::query()->inScope()->orderBy('id')->toBase()->get(['uuid', 'name', 'country_code']),
+            'nodes' => $this->nodes()->orderBy('id')->toBase()->get(['uuid', 'name', 'status', 'memory_bytes']),
+            'clusters' => $this->clusters()->orderBy('id')->toBase()->get(['uuid', 'name', 'type']),
+            'locations' => Location::query()->inScope()->whereIn('id', $this->clusters()->select('location_id'))->orderBy('id')->toBase()->get(['uuid', 'name', 'country_code']),
             'store.list' => $this->store->keys(),
             default => $this->stored($method, $call),
         };
+    }
+
+    /** @return Builder<Node> */
+    private function nodes(): Builder
+    {
+        return Node::query()->inScope()->whereIn('id', $this->store->extension->module_nodes ?? []);
+    }
+
+    /** @return Builder<Cluster> */
+    private function clusters(): Builder
+    {
+        return Cluster::query()->inScope()->whereIn('id', $this->nodes()->select('cluster_id'));
     }
 
     private static function uuid(mixed $uuid): string
@@ -63,15 +76,15 @@ final readonly class ModuleServices
     private function servers(mixed $filters, mixed $page): array
     {
         abort_unless(is_int($page) && $page >= 1 && $page <= 1000000 && is_array($filters), 422);
-        $servers = Server::query()->inScope();
+        $servers = Server::query()->inScope()->whereIn('node_id', $this->nodes()->select('id'));
         foreach ($filters as $name => $value) {
             abort_unless(is_string($value) && strlen($value) <= 255, 422);
             match ($name) {
                 'hostname' => $servers->where('hostname', $value),
                 'status' => $servers->where('status', $value),
-                'node' => $servers->whereIn('node_id', Node::query()->inScope()->select('id')->where('uuid', self::uuid($value))),
-                'cluster' => $servers->whereIn('cluster_id', Cluster::query()->inScope()->select('id')->where('uuid', self::uuid($value))),
-                'location' => $servers->whereIn('location_id', Location::query()->inScope()->select('id')->where('uuid', self::uuid($value))),
+                'node' => $servers->whereIn('node_id', $this->nodes()->select('id')->where('uuid', self::uuid($value))),
+                'cluster' => $servers->whereIn('cluster_id', $this->clusters()->select('id')->where('uuid', self::uuid($value))),
+                'location' => $servers->whereIn('location_id', Location::query()->inScope()->whereIn('id', $this->clusters()->select('location_id'))->select('id')->where('uuid', self::uuid($value))),
                 default => abort(422),
             };
         }

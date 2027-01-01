@@ -4,6 +4,7 @@ import {
     catalog as refreshCatalog,
     inspect,
     publisher as changePublisher,
+    scope as changeScope,
     store,
     unlock,
 } from '@/routes/admin/extensions';
@@ -140,6 +141,10 @@ export type Props = {
     manage: boolean;
     /** Only Owners decide which publishers are trusted. */
     owner: boolean;
+    moduleAccess?: {
+        nodes: { id: number; name: string }[];
+        selected: Record<string, number[]>;
+    } | null;
     /** The password was confirmed lately, as every change needs. */
     confirmed: boolean;
 };
@@ -304,6 +309,13 @@ export function useExtensions(props: Props) {
         busy,
         refresh: () => visit('catalog', refreshCatalog()),
         withdrawing,
+        saveScope: (key: string, event: Event) => {
+            if (!props.confirmed) return confirmPassword();
+            const data = new FormData(event.currentTarget as HTMLFormElement);
+            visit('scope-' + key, changeScope(key), {
+                data: { nodes: data.getAll('nodes').map(Number) },
+            });
+        },
         askWithdraw: (publisher: ExtensionPublisher) => {
             if (props.confirmed) withdrawing.value = publisher;
             else confirmPassword();

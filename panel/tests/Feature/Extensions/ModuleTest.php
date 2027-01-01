@@ -195,8 +195,9 @@ class ModuleTest extends ExtensionTestCase
         File::deleteDirectory($this->work.'/source');
         File::copyDirectory($example, $this->work.'/source');
         config(['proxmotion.version' => '1.1.0']);
-        $this->install($this->package());
-        Server::factory()->count(51)->create();
+        $extension = $this->install($this->package());
+        $nodes = Server::factory()->count(51)->create()->pluck('node_id')->unique()->values()->all();
+        $this->put(self::URL.'/'.$extension->key.'/scope', ['nodes' => $nodes])->assertRedirect();
         $base = '/admin/modules/server-summary';
         $this->get($base)->assertInertia(fn (Assert $page) => $page->where('page.title', 'Summary'));
         $this->putJson($base.'/-/api/note', ['note' => 'Hello'])->assertOk()->assertJsonPath('status', 200);
@@ -218,11 +219,47 @@ class ModuleTest extends ExtensionTestCase
         $this->assertDatabaseCount('module_values', 0);
     }
 
+    public function test_even_owners_only_see_approved_nodes_and_their_parents(): void
+    {
+        $this->install($this->module());
+        $visible = Server::factory()->create();
+        $other = Server::factory()->create();
+        $url = self::URL.'/sample-sensors/scope';
+        $this->getJson(self::API.'/read/inventory')->assertJsonPath('data', [[], [], [], []]);
+        $this->put($url, ['nodes' => [$visible->node_id]])->assertRedirect();
+        $this->getJson(self::API.'/server/'.$other->uuid)->assertJsonPath('data', null);
+        $response = $this->getJson(self::API.'/read/inventory')->assertOk();
+        foreach ([$visible, $visible->node, $visible->cluster, $visible->location] as $i => $record) {
+            $response->assertJsonCount(1, "data.{$i}")->assertJsonPath("data.{$i}.0.uuid", $record->uuid);
+        }
+        $this->put($url, ['nodes' => []])->assertRedirect();
+        $this->getJson(self::API.'/server/'.$visible->uuid)->assertJsonPath('data', null);
+        $this->signIn($this->manager());
+        $this->put($url, ['nodes' => [$other->node_id]])->assertForbidden();
+    }
+
+    public function test_private_keys_never_cross_users_or_inherit_shared_values(): void
+    {
+        $extension = $this->install($this->module());
+        $first = auth()->user();
+        $this->assertInstanceOf(User::class, $first);
+        DB::table('module_values')->insert(['extension_id' => $extension->id, 'key' => 'old', 'key_hash' => hash('sha256', 'old'), 'value' => '1', 'bytes' => 1]);
+        $this->getJson(self::API.'/read/old')->assertJsonPath('data', null);
+        $this->postJson(self::API.'/notes/name', ['value' => 'first'])->assertJsonPath('data', ['name']);
+        $this->signIn(User::factory()->withTwoFactor()->create());
+        $this->getJson(self::API.'/read/name')->assertJsonPath('data', null);
+        $this->postJson(self::API.'/notes/name', ['value' => 'second'])->assertJsonPath('data', ['name']);
+        $this->deleteJson(self::API.'/notes/name')->assertOk();
+        $this->signIn($first);
+        $this->getJson(self::API.'/read/name')->assertJsonPath('data', 'first');
+    }
+
     public function test_only_named_fields_in_the_users_scope_leave_the_panel(): void
     {
         $this->install($this->module());
         $visible = Server::factory()->create(['external_id' => 'billing-secret', 'external_client_id' => 'client-secret']);
         $other = Server::factory()->create();
+        $this->put(self::URL.'/sample-sensors/scope', ['nodes' => [$visible->node_id, $other->node_id]])->assertRedirect();
         $user = $this->signIn(User::factory()->withTwoFactor()->withPermissions(['modules.use', ...self::PERMISSIONS])->create(['scope_all' => false]));
         DB::table('user_scopes')->insert(['user_id' => $user->id, 'scope_type' => 'node', 'scope_id' => $visible->node_id, 'effect' => 'include']);
         $this->getJson(self::API.'/server/'.$other->uuid)->assertExactJson(['status' => 200, 'data' => null]);
@@ -258,7 +295,7 @@ class ModuleTest extends ExtensionTestCase
     public function test_store_quotas_include_replacements_and_history_is_deleted_separately(): void
     {
         $extension = $this->install($this->module());
-        $store = new ModuleStore($extension);
+        $store = new ModuleStore($extension, (int) auth()->id());
         $this->getJson(self::API.'/manage/key')->assertUnprocessable();
         $this->postJson(self::API.'/notes/item', ['value' => str_repeat('x', 65535)])->assertUnprocessable();
         $full = str_repeat('x', 65534);

@@ -348,7 +348,7 @@ final readonly class Extensions
                     'username' => null, 'password' => null, 'state' => null, 'is_enabled' => false,
                     'status' => ExtensionDevice::WAITING, 'error' => null, 'claimed_until' => null, 'next_read_at' => null,
                 ]);
-                $extension->forceFill(['current_version_id' => null, 'disabled_at' => null, 'uninstalled_at' => now()])->save();
+                $extension->forceFill(['current_version_id' => null, 'module_nodes' => null, 'disabled_at' => null, 'uninstalled_at' => now()])->save();
                 $extension->versions()->delete();
             });
             foreach ($versions as $version) {

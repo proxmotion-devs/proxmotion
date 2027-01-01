@@ -68,7 +68,7 @@ final readonly class ModuleController
                 abort_unless($site === 'same-origin' || ($site === null && $request->expectsJson()), 403);
             }
             $body = self::body($request);
-            $services = new ModuleServices($user, $module, new ModuleStore($extension), $route['manage']);
+            $services = new ModuleServices($user, $module, new ModuleStore($extension, $user->id), $route['manage']);
             $directory = $packages->path($extension->key, $manifest->version);
             $answer = $process->call($directory, $manifest, $services, $route, $request->method(), $body);
             $response = response()->json($answer, 200, ['Cache-Control' => 'no-store'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

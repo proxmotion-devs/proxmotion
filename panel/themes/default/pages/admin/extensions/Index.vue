@@ -37,6 +37,7 @@ const {
     refusal,
     installable,
     confirmPassword,
+    saveScope,
     choose,
     install,
     clear,
@@ -388,6 +389,67 @@ const onPublishersToggle = (event: Event) => {
                                 )
                             }}
                         </Notice>
+                        <details
+                            v-if="
+                                owner &&
+                                moduleAccess &&
+                                extension.details?.permissions?.length
+                            "
+                            class="min-w-0 text-sm"
+                        >
+                            <summary class="cursor-pointer font-medium">
+                                {{ $t('Module access') }}
+                            </summary>
+                            <form
+                                class="mt-3 grid gap-3"
+                                @submit.prevent="
+                                    saveScope(extension.key, $event)
+                                "
+                            >
+                                <p class="text-muted-foreground">
+                                    {{
+                                        $t(
+                                            'Only selected nodes and their servers are visible. An empty selection blocks inventory access, even for Owners.',
+                                        )
+                                    }}
+                                </p>
+                                <div
+                                    class="grid max-h-56 gap-2 overflow-y-auto"
+                                    :key="
+                                        JSON.stringify(
+                                            moduleAccess.selected[
+                                                extension.key
+                                            ],
+                                        )
+                                    "
+                                >
+                                    <label
+                                        v-for="node in moduleAccess.nodes"
+                                        :key="node.id"
+                                        class="flex items-center gap-2"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            name="nodes"
+                                            :checked="
+                                                moduleAccess.selected[
+                                                    extension.key
+                                                ]?.includes(node.id)
+                                            "
+                                            :value="node.id"
+                                        />
+                                        {{ node.name }}
+                                    </label>
+                                </div>
+                                <button
+                                    type="submit"
+                                    class="w-fit rounded-md border px-3 py-2 font-medium"
+                                    :disabled="pending !== null"
+                                >
+                                    {{ $t('Save module access') }}
+                                </button>
+                            </form>
+                        </details>
                         <details
                             v-if="extension.details || extension.installed_at"
                             class="min-w-0 text-sm"
