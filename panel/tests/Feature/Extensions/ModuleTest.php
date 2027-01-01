@@ -6,6 +6,7 @@ namespace Tests\Feature\Extensions;
 
 use App\Domain\Extensions\DeviceReader;
 use App\Domain\Extensions\Extensions;
+use App\Domain\Extensions\ModuleFeed;
 use App\Domain\Extensions\ModuleFiles;
 use App\Domain\Extensions\Modules;
 use App\Domain\Extensions\ModuleStore;
@@ -24,6 +25,9 @@ use Illuminate\Routing\Route;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Testing\PendingCommand;
 use Inertia\Testing\AssertableInertia as Assert;
 
 class ModuleTest extends ExtensionTestCase
@@ -37,7 +41,7 @@ class ModuleTest extends ExtensionTestCase
     private const array PERMISSIONS = ['servers.view', 'nodes.view', 'clusters.view', 'locations.view'];
 
     /** @param list<string> $permissions */
-    private function module(array $permissions = self::PERMISSIONS, string $version = '1.0.0'): UploadedFile
+    private function module(array $permissions = self::PERMISSIONS, string $version = '1.0.0', bool $automation = false): UploadedFile
     {
         $dir = $this->work.'/source';
         $manifest = json_decode(File::get($dir.'/extension.json'), true);
@@ -60,6 +64,11 @@ class ModuleTest extends ExtensionTestCase
                 public function handle(Panel $panel, ModuleRequest $request): ModuleResponse
                 {
                     $id = $request->params['id'] ?? '';
+                    if ($request->name === 'refresh') {
+                        $panel->store->put('card', $panel->feed('notice')['text']);
+
+                        return new ModuleResponse(null, 204);
+                    }
                     if ($request->name === 'save') {
                         $panel->store->put($id, $request->body['value']);
 
@@ -107,8 +116,10 @@ class ModuleTest extends ExtensionTestCase
             PHP);
 
         return $this->package(['version' => $version, 'api' => '1.1', 'module' => [
+            ...($automation ? ['schedule' => 'refresh', 'widget' => 'card', 'feeds' => ['notice' => 'https://example.org/news.json']] : []),
             'permissions' => $permissions,
             'routes' => [
+                ...($automation ? [['name' => 'refresh', 'method' => 'POST', 'path' => '/refresh', 'manage' => true]] : []),
                 ['name' => 'read', 'method' => 'GET', 'path' => '/read/{id}'],
                 ['name' => 'server', 'method' => 'GET', 'path' => '/server/{id}'],
                 ['name' => 'manage', 'method' => 'GET', 'path' => '/manage/{id}', 'manage' => true],
@@ -217,6 +228,69 @@ class ModuleTest extends ExtensionTestCase
         $this->postJson(self::API.'/notes/name', ['value' => 2])->assertForbidden();
         $this->deleteJson(self::API.'/notes/name')->assertForbidden();
         $this->assertDatabaseCount('module_values', 0);
+    }
+
+    private function runHourly(): void
+    {
+        $command = $this->artisan('modules:hourly');
+        $this->assertInstanceOf(PendingCommand::class, $command);
+        $command->assertSuccessful();
+    }
+
+    public function test_an_update_requires_new_automation_approval(): void
+    {
+        $extension = $this->install($this->module(automation: true));
+        $scope = self::URL.'/sample-sensors/scope';
+        $settings = ['digest' => $extension->currentVersion?->digest, 'schedule' => true,
+            'nodes' => [], 'feeds' => ['https://example.org/news.json']];
+        $this->put($scope, $settings)->assertRedirect();
+        $this->post(self::URL, $this->update($this->module(version: '1.0.1', automation: true)))->assertSessionHasNoErrors();
+        $this->assertNull($extension->refresh()->module_scheduler_id);
+        $this->assertNull($extension->module_feeds);
+        $this->putJson($scope, $settings)->assertStatus(409);
+    }
+
+    public function test_feeds_and_hourly_routes_need_explicit_version_approval_and_only_publish_private_text(): void
+    {
+        $extension = $this->install($this->module(automation: true));
+        $url = 'https://example.org/news.json';
+        Process::fake(['*' => Process::result(output: '93.184.216.34 STREAM example.org')]);
+        Http::fake([$url => Http::response(['text' => 'Ready'])]);
+        $scope = self::URL.'/sample-sensors/scope';
+        $this->postJson(self::API.'/refresh')->assertForbidden();
+        $this->runHourly();
+        Http::assertNothingSent();
+        $settings = ['schedule' => true, 'nodes' => [], 'feeds' => [$url]];
+        $this->putJson($scope, $settings)->assertStatus(409);
+        $settings['digest'] = $extension->currentVersion?->digest;
+        $this->putJson($scope, ['feeds' => ['https://example.org/other']] + $settings)->assertUnprocessable();
+        $this->put($scope, $settings)->assertRedirect();
+        $this->runHourly();
+        $this->runHourly();
+        Http::assertSentCount(1);
+        $owner = auth()->user();
+        $this->assertInstanceOf(User::class, $owner);
+        $this->assertSame('Ready', app(Modules::class)->widgets($owner)[0]['text']);
+        $this->assertSame([], app(Modules::class)->widgets(User::factory()->withTwoFactor()->create()));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'module.scheduled', 'result' => 'succeeded']);
+        $this->put($scope, ['nodes' => []])->assertRedirect();
+        $this->postJson(self::API.'/refresh')->assertForbidden();
+        $this->assertNull($extension->refresh()->module_scheduler_id);
+    }
+
+    public function test_public_feeds_require_fixed_https_paths_and_public_dns_answers(): void
+    {
+        foreach (['http://example.org/a', 'https://example.org/a?b=c', 'https://example.org:8080/a', 'https://example.org@other.org/a'] as $url) {
+            $this->assertFalse(ModuleFeed::valid($url));
+        }
+        Process::fake(['*' => Process::result(output: '192.0.2.1 STREAM example.org')]);
+        Http::fake();
+        try {
+            ModuleFeed::read('https://example.org/news.json');
+            $this->fail('A reserved address must not receive a request.');
+        } catch (\RuntimeException) {
+            Http::assertNothingSent();
+        }
     }
 
     public function test_even_owners_only_see_approved_nodes_and_their_parents(): void

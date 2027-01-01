@@ -1,7 +1,7 @@
 # ADR 0115 — Panel modules
 
 - **Status** Phase 1 (§8) built on 2026-12-30 for [#546](https://github.com/proxmotion-devs/proxmotion/issues/546).
-  The maintainers included it in 1.1.0-rc.5. Phase 1 is what this ADR decides in detail.
+  The maintainers included it in 1.1.0-rc.5. Phase 2 follows in §8 and the [author guide](../guides/extensions.md#dashboard-widgets-schedules-and-feeds).
 
 ## 1. What a module is
 
@@ -124,6 +124,8 @@ backslash. Texts from the module are shown as text, never as HTML.
 ## 8. Phases
 
 1. Manifest, routes, pages, menu, the services of §5, the frame, guide and sample module.
-2. Dashboard widgets, scheduled routes, requests to hosts named in the manifest.
+2. Private plain-text dashboard widgets, one hourly POST route per module under an approving Owner,
+   and named GET feeds at fixed public HTTPS addresses. Schedules and individual feeds require
+   version-specific approval. The panel checks the administrator and package before running the handler.
 3. Routes for API tokens under `/api/v1/modules/{extension}` with a scope of their own, and services that change servers
    through the panel's own operations.

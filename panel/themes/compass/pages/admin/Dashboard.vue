@@ -67,6 +67,24 @@ function removeDisk() {
 <template>
     <Head :title="t('Dashboard')" />
     <section class="compass-panel space-y-6" data-compass="dashboard">
+        <div
+            v-if="!scope && moduleWidgets?.length"
+            class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+            data-test="module-widgets"
+        >
+            <Link
+                v-for="item in moduleWidgets"
+                :key="item.href"
+                :href="item.href"
+                class="min-w-0 rounded-xl border p-4 hover:bg-muted/50"
+            >
+                <span class="block text-sm font-medium">{{ item.name }}</span>
+                <span
+                    class="mt-1 block text-sm break-words text-muted-foreground"
+                    >{{ item.text }}</span
+                >
+            </Link>
+        </div>
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <p class="text-sm text-muted-foreground">

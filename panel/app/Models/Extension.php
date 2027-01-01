@@ -15,6 +15,8 @@ use Illuminate\Support\Carbon;
  * An installed extension (docs/adr/0109 §8). Only Domain/Extensions/Extensions writes it.
  *
  * @property list<int>|null $module_nodes
+ * @property list<string>|null $module_feeds
+ * @property int|null $module_scheduler_id
  * @property int $id
  * @property string $key
  * @property string $name
@@ -29,6 +31,12 @@ class Extension extends Model
 {
     protected static function booted(): void
     {
+        static::saving(function (self $extension): void {
+            if ($extension->isDirty('current_version_id')) {
+                $extension->module_feeds = null;
+                $extension->module_scheduler_id = null;
+            }
+        });
         static::updated(function (self $extension): void {
             if ($extension->wasChanged(['disabled_at', 'uninstalled_at']) && ($extension->disabled_at !== null || $extension->uninstalled_at !== null)) {
                 DeviceAlerts::stop($extension->devices()->pluck('id')->all());
@@ -44,7 +52,7 @@ class Extension extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['module_nodes' => 'array', 'disabled_at' => 'datetime', 'uninstalled_at' => 'datetime'];
+        return ['module_feeds' => 'array', 'module_nodes' => 'array', 'disabled_at' => 'datetime', 'uninstalled_at' => 'datetime'];
     }
 
     /** @param Builder<Extension> $query */

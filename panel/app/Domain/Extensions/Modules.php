@@ -4,16 +4,74 @@ declare(strict_types=1);
 
 namespace App\Domain\Extensions;
 
+use App\Domain\Access\AccessScope;
 use App\Enums\Permission;
+use App\Models\AuditLog;
 use App\Models\Extension;
 use App\Models\ExtensionVersion;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /** @phpstan-import-type Page from ModuleManifest */
 final readonly class Modules
 {
     public function __construct(private Extensions $extensions) {}
+
+    /** @return list<array{name:string, text:string, href:string}> */
+    public function widgets(User $user): array
+    {
+        if (! $user->hasPermission(Permission::ModulesUse)) {
+            return [];
+        }
+        $widgets = [];
+        $extensions = Extension::query()->installed()->whereNull('disabled_at')
+            ->whereHas('moduleValues', fn ($query) => $query->where('user_id', $user->id))
+            ->with(['currentVersion' => fn ($query) => $query->select(ExtensionVersion::LISTED)])->orderBy('name')->get();
+        foreach ($extensions as $extension) {
+            $module = $this->runs($extension, true)?->module;
+            if ($module === null || $module->widget === null || ! array_all($module->permissions, $user->hasPermission(...))) {
+                continue;
+            }
+            $value = (new ModuleStore($extension, $user->id))->get($module->widget);
+            if (is_string($value) && trim($value) !== '') {
+                $widgets[] = ['name' => $extension->name, 'text' => mb_substr($value, 0, 240), 'href' => self::href($extension, $module->pages[0]['path'])];
+            }
+        }
+
+        return $widgets;
+    }
+
+    public function runHourly(ExtensionProcess $process, ExtensionPackages $packages): int
+    {
+        $failures = 0;
+        foreach (Extension::query()->installed()->whereNull('disabled_at')->whereNotNull('module_scheduler_id')->lazyById() as $extension) {
+            $user = User::query()->find($extension->module_scheduler_id);
+            if ($user === null || $user->isDisabled() || ! $user->isOwner() || ! $user->hasPermission(Permission::ModulesUse)
+                || ! $user->hasPermission(Permission::ModulesAct) || ! Cache::add('module-hour:'.$extension->id.':'.intdiv(now()->getTimestamp(), 3600), true, 7200)) {
+                continue;
+            }
+            $status = 502;
+            try {
+                $manifest = $this->open($extension)->manifest;
+                $module = $manifest->module ?? abort(404);
+                $name = $module->schedule ?? abort(404);
+                $services = new ModuleServices($user, $module, new ModuleStore($extension, $user->id), true);
+                $answer = AccessScope::using(AccessScope::for($user), fn () => $process->call(
+                    $packages->path($extension->key, $manifest->version), $manifest, $services,
+                    ['name' => $name, 'manage' => true, 'params' => []], 'POST', null,
+                ));
+                $status = $answer['status'];
+            } catch (Throwable) {
+                // Never log a module response or remote diagnostics.
+            }
+            $ok = $status >= 200 && $status < 300;
+            $failures += (int) ! $ok;
+            AuditLog::record('module.scheduled', $user, $extension, ['module' => $extension->key, 'result' => $status], result: $ok ? 'succeeded' : 'failed');
+        }
+
+        return $failures;
+    }
 
     /** @return list<array<string, mixed>> */
     public function menu(): array

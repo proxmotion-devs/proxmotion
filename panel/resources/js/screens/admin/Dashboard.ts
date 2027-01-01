@@ -30,6 +30,7 @@ import type { DeviceSummary } from './devices/Index';
 
 export type Props = {
     /** The node shown, or null for all (docs/adr/0059 §4). */
+    moduleWidgets?: { name: string; href: string; text: string }[];
     scope: string | null;
     range: DashboardRange;
     nodeOptions: {
@@ -90,6 +91,7 @@ export function useDashboard(props: Readonly<Props>) {
     /** The props read again while the page is open (docs/adr/0059 §4). */
     const LIVE_PROPS = [
         'alerts',
+        'moduleWidgets',
         'live',
         'history',
         'recentTasks',

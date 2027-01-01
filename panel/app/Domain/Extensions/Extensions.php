@@ -208,7 +208,7 @@ final readonly class Extensions
         } catch (InvalidExtension) {
             $old = null;
         }
-        $requests = fn (?ExtensionManifest $manifest): array => array_map(fn (AllowedRequest $request): string => "{$request->method} {$request->pattern}", $manifest->requests ?? []);
+        $requests = fn (?ExtensionManifest $manifest): array => [...array_map(fn (AllowedRequest $request): string => "{$request->method} {$request->pattern}", $manifest->requests ?? []), ...($manifest?->module?->capabilities() ?? [])];
         $new = $package->manifest;
 
         return [

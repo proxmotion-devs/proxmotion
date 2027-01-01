@@ -21,6 +21,7 @@ use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -35,7 +36,7 @@ final class ExtensionController extends Controller
     {
         return Inertia::render('admin/extensions/Index', [
             'extensions' => $installed = $center->installed(),
-            'moduleAccess' => $user->isOwner() && collect($installed)->contains(fn ($row) => ! empty($row['details']['permissions']))
+            'moduleAccess' => $user->isOwner() && collect($installed)->contains(fn ($row) => isset($row['automation']))
                 ? ['nodes' => Node::query()->inScope()->with('cluster:id,name')->orderBy('name')->get()->map(fn (Node $node) => [
                     'id' => $node->id, 'name' => $node->cluster->name.' / '.$node->name,
                 ]), 'selected' => Extension::query()->installed()->get(['key', 'module_nodes'])->mapWithKeys(fn (Extension $e) => [$e->key => $e->module_nodes ?? []])]
@@ -156,12 +157,24 @@ final class ExtensionController extends Controller
 
     public function scope(Request $request, Extension $extension, #[CurrentUser] User $user): RedirectResponse
     {
-        abort_unless($user->isOwner() && $extension->currentVersion?->parsedManifest()->module !== null, 403);
-        $data = $request->validate(['nodes' => 'present|array|list|max:10000', 'nodes.*' => 'integer|distinct']);
+        abort_unless($user->isOwner(), 403);
+        $data = $request->validate(['nodes' => 'present|array|list|max:10000', 'nodes.*' => 'integer|distinct',
+            'feeds' => 'array|list|max:5', 'feeds.*' => 'string|distinct', 'schedule' => 'boolean', 'digest' => 'nullable|string']);
         $ids = Node::query()->inScope()->whereKey($data['nodes'])->pluck('id')->all();
         abort_unless(count($ids) === count($data['nodes']), 422);
-        $extension->forceFill(['module_nodes' => $ids])->save();
-        AuditLog::record('extension.scope_changed', $user, $extension, ['extension' => $extension->key, 'nodes' => $ids], $request->ip());
+        DB::transaction(function () use ($request, $extension, $ids, $user, $data): void {
+            $locked = Extension::query()->installed()->lockForUpdate()->findOrFail($extension->id);
+            $version = $locked->currentVersion ?? abort(404);
+            $module = $version->parsedManifest()->module ?? abort(403);
+            $feeds = $data['feeds'] ?? [];
+            $schedule = $request->boolean('schedule');
+            abort_if(($feeds !== [] || $schedule) && ($data['digest'] ?? null) !== $version->digest, 409);
+            abort_if(array_diff($feeds, $module->feeds) !== [] || ($schedule && $module->schedule === null), 422);
+            $locked->forceFill(['module_nodes' => $ids, 'module_feeds' => $feeds,
+                'module_scheduler_id' => $schedule ? $user->id : null])->save();
+            AuditLog::record('extension.scope_changed', $user, $locked, ['extension' => $locked->key, 'nodes' => $ids,
+                'feeds' => $feeds, 'schedule' => $schedule], $request->ip());
+        });
 
         return back();
     }

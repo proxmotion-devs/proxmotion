@@ -58,6 +58,10 @@ final readonly class ExtensionCenter
             return [...$row, 'state' => 'incompatible', 'problem' => self::problem('This version of the panel cannot read the extension.')];
         }
         $row['details'] = self::details($manifest, $extension->public_key, $version->languages, $version->size);
+        if ($manifest->module !== null) {
+            $row['automation'] = ['feeds' => array_values($manifest->module->feeds), 'schedule' => $manifest->module->schedule,
+                'digest' => $version->digest, 'enabled' => $extension->module_scheduler_id !== null, 'allowed' => $extension->module_feeds ?? []];
+        }
         $refusal = in_array($row['trust'], [Publishers::REVOKED, Publishers::WITHDRAWN], true) ? $this->publishers->refusal($extension->public_key, $version->digest) : null;
         if ($refusal !== null) {
             return [...$row, 'state' => 'untrusted', 'problem' => $refusal];
@@ -125,7 +129,7 @@ final readonly class ExtensionCenter
             'description' => $manifest->description[$locale] ?? $manifest->description['en'],
             'notes' => $manifest->notes[$locale] ?? $manifest->notes['en'] ?? null,
             'homepage' => $manifest->homepage, 'panel' => $manifest->panel, 'dependencies' => $manifest->dependencies,
-            'requests' => array_map(fn (AllowedRequest $request): string => "{$request->method} {$request->pattern}", $manifest->requests),
+            'requests' => [...array_map(fn (AllowedRequest $request): string => "{$request->method} {$request->pattern}", $manifest->requests), ...($manifest->module?->capabilities() ?? [])],
             'permissions' => self::labels($manifest->module->permissions ?? []), 'connection' => $manifest->scheme, 'languages' => $languages, 'size' => $size,
         ];
     }

@@ -245,6 +245,36 @@ describe('Dashboard', () => {
     it.each([
         ['default', Dashboard],
         ['compass', CompassDashboard],
+    ] as const)(
+        '%s shows module status as plain text on the overview only',
+        (_, component) => {
+            const moduleWidgets = [
+                {
+                    name: 'Summary',
+                    href: '/admin/modules/summary',
+                    text: '<b>Ready</b>',
+                },
+            ];
+            const wrapper = mountDashboard({ moduleWidgets }, component);
+            const card = wrapper.get('[data-test="module-widgets"]');
+            expect(card.text()).toContain('<b>Ready</b>');
+            expect(card.find('b').exists()).toBe(false);
+            expect(card.get('a').attributes('href')).toBe(
+                '/admin/modules/summary',
+            );
+            const scoped = mountDashboard(
+                { moduleWidgets, scope: 'n1' },
+                component,
+            );
+            expect(scoped.find('[data-test="module-widgets"]').exists()).toBe(
+                false,
+            );
+        },
+    );
+
+    it.each([
+        ['default', Dashboard],
+        ['compass', CompassDashboard],
     ] as const)('%s shows devices needing attention', (_, component) => {
         const wrapper = mountDashboard(
             {

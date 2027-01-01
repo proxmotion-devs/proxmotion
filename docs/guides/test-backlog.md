@@ -3174,6 +3174,15 @@ panel, in Chrome.
 - [x] **MD2** — From inside the frame: the panel's page, cookies and storage, requests to the panel and outside, an outside
   image, an inline script, a popup and navigating the panel or the frame to another site are all refused.
 - [x] **MD5** — A module's page and its page under *Extensions* on Harbor and Compass.
+- [x] **MD6** — Automated, 2027-01-01, after rc.5. An Owner saw no inventory until nodes were
+  selected. Other administrators saw only the intersection with their own scope. Reusing a key
+  across accounts and deleting it in one left the other intact. Legacy shared rows stayed hidden.
+- [x] **MD7** — Automated, 2027-01-01, after rc.5. Two invocations in the same hour made one
+  request using fake DNS and HTTP. Only the approving account saw the saved text. A reserved
+  address received no request. An update cleared both approvals. Both dashboard templates
+  displayed markup as text and omitted the widget in a single-node view.
+- [ ] **MD8** — On a disposable installation, check an hourly module across a real hour boundary
+  with a controlled public HTTPS endpoint, then revoke its schedule and feed.
 
 These checks used the 1.1.0-rc.4 development build at `5aef9a17`, with a disposable owner and SQLite.
 

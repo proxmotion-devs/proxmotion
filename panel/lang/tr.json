@@ -1,4 +1,8 @@
 {
+    "Check the widget key, hourly POST route and HTTPS feeds.": "Kart anahtarını, saatlik POST rotasını ve HTTPS kaynaklarını kontrol edin.",
+    "Run :route hourly under my account": ":route işlemini hesabımla her saat çalıştır",
+    "Read JSON from :url": ":url adresinden JSON oku",
+    "Saving applies to this version. Updates reset feed and schedule approvals.": "Kaydettiğiniz onaylar bu sürüm için geçerlidir. Güncellemeler veri kaynağı ve zamanlama onaylarını sıfırlar.",
     "Module access": "Modül erişimi",
     "Only selected nodes and their servers are visible. An empty selection blocks inventory access, even for Owners.": "Yalnızca seçilen düğümler ve sunucuları görünür. Seçim boşsa Sahipler için bile envanter erişimi kapalıdır.",
     "Save module access": "Modül erişimini kaydet",

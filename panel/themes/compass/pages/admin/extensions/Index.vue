@@ -359,7 +359,9 @@ const onPublishersToggle = (event: Event) => {
                             v-if="
                                 owner &&
                                 moduleAccess &&
-                                extension.details?.permissions?.length
+                                (extension.details?.permissions?.length ||
+                                    extension.automation?.schedule ||
+                                    extension.automation?.feeds.length)
                             "
                             class="min-w-0 text-sm"
                         >
@@ -372,6 +374,65 @@ const onPublishersToggle = (event: Event) => {
                                     saveScope(extension.key, $event)
                                 "
                             >
+                                <template v-if="extension.automation">
+                                    <input
+                                        type="hidden"
+                                        name="digest"
+                                        :value="extension.automation.digest"
+                                    />
+                                    <p
+                                        v-if="
+                                            extension.automation.schedule ||
+                                            extension.automation.feeds.length
+                                        "
+                                        class="text-muted-foreground"
+                                    >
+                                        {{
+                                            $t(
+                                                'Saving applies to this version. Updates reset feed and schedule approvals.',
+                                            )
+                                        }}
+                                    </p>
+                                    <label
+                                        v-if="extension.automation.schedule"
+                                        class="flex items-center gap-2"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            name="schedule"
+                                            :checked="
+                                                extension.automation.enabled
+                                            "
+                                        />
+                                        {{
+                                            $t(
+                                                'Run :route hourly under my account',
+                                                {
+                                                    route: extension.automation
+                                                        .schedule,
+                                                },
+                                            )
+                                        }}
+                                    </label>
+                                    <label
+                                        v-for="url in extension.automation
+                                            .feeds"
+                                        :key="url"
+                                        class="flex items-center gap-2 break-all"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            name="feeds"
+                                            :value="url"
+                                            :checked="
+                                                extension.automation.allowed.includes(
+                                                    url,
+                                                )
+                                            "
+                                        />
+                                        {{ $t('Read JSON from :url', { url }) }}
+                                    </label>
+                                </template>
                                 <p class="text-muted-foreground">
                                     {{
                                         $t(
