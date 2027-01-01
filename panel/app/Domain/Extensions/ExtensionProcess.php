@@ -72,6 +72,9 @@ final class ExtensionProcess
      */
     public function call(string $directory, ExtensionManifest $manifest, ModuleBroker $services, array $route, string $method, mixed $body): array
     {
+        if (! ($manifest->module?->accepts($route['name'], $body) ?? false)) {
+            throw new ExtensionFailure(ExtensionFailure::CRASHED, 'The module request does not match its input schema.');
+        }
         $answer = $this->run($directory, $manifest, $services, [
             'module' => ['name' => $route['name'], 'method' => $method, 'params' => $route['params'], 'body' => $body],
         ]);

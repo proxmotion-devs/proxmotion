@@ -8,7 +8,7 @@ use stdClass;
 
 /**
  * @phpstan-type Page array{key: string, path: string, title: array<string, string>, entry: string, style: string|null, nav: bool, placement: string|null}
- * @phpstan-type Route array{name: string, method: string, path: string, manage: bool, billing: bool}
+ * @phpstan-type Route array{name: string, method: string, path: string, manage: bool, billing: bool, input: array<string,string>|null, requires: list<string>}
  */
 final readonly class ModuleManifest
 {
@@ -44,7 +44,7 @@ final readonly class ModuleManifest
 
         $routes = $pages = [];
         foreach ($module->routes as $route) {
-            if (! $route instanceof stdClass || array_diff(array_keys((array) $route), ['name', 'method', 'path', 'manage', 'billing']) !== []
+            if (! $route instanceof stdClass || array_diff(array_keys((array) $route), ['name', 'method', 'path', 'manage', 'billing', 'input', 'requires']) !== []
                 || ! is_string($route->name ?? null) || ! preg_match('/\A[a-z][a-z0-9._-]{0,63}\z/', $route->name)
                 || in_array($route->name, array_column($routes, 'name'), true)
                 || ! in_array($route->method ?? null, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)
@@ -55,12 +55,17 @@ final readonly class ModuleManifest
                 || ! self::path($route->path ?? null, true)) {
                 throw new InvalidExtension(['The module has an invalid or repeated route. Every method except GET requires manage.']);
             }
+            $requires = $route->requires ?? [];
+            if (! is_array($requires) || ! array_is_list($requires) || ! array_all($requires, fn (mixed $permission): bool => in_array($permission, $module->permissions, true)) || array_unique($requires) !== $requires || (($route->billing ?? false) && $requires !== [])) {
+                throw new InvalidExtension(['Invalid module route permissions.']);
+            }
+            $input = property_exists($route, 'input') ? self::input($route->input, $route->method) : null;
             foreach ($routes as $other) {
                 if ($other['method'] === $route->method && self::overlap($other['path'], $route->path)) {
                     throw new InvalidExtension(['Two module routes match the same request.']);
                 }
             }
-            $routes[] = ['name' => $route->name, 'method' => $route->method, 'path' => $route->path, 'manage' => $route->manage ?? false, 'billing' => $route->billing ?? false];
+            $routes[] = ['name' => $route->name, 'method' => $route->method, 'path' => $route->path, 'manage' => $route->manage ?? false, 'billing' => $route->billing ?? false, 'input' => $input, 'requires' => $requires];
         }
         foreach ($module->pages as $page) {
             $title = (array) ($page->title ?? null);
@@ -81,13 +86,13 @@ final readonly class ModuleManifest
         }
 
         $hook = $module->onConfigure ?? null;
-        if ($hook !== null && ! array_any($routes, fn (array $route): bool => $route['name'] === $hook && $route['method'] === 'POST' && ! str_contains($route['path'], '{'))) {
+        if ($hook !== null && ! array_any($routes, fn (array $route): bool => $route['name'] === $hook && $route['method'] === 'POST' && ! str_contains($route['path'], '{') && $route['requires'] === [])) {
             throw new InvalidExtension(['Check the widget key, hourly POST route and HTTPS feeds.']);
         }
         $widget = $module->widget ?? null;
         $schedule = $module->schedule ?? null;
         $feeds = $module->feeds ?? new stdClass;
-        $scheduled = array_filter($routes, fn (array $r): bool => $r['name'] === $schedule && $r['method'] === 'POST' && ! str_contains($r['path'], '{'));
+        $scheduled = array_filter($routes, fn (array $r): bool => $r['name'] === $schedule && $r['method'] === 'POST' && ! str_contains($r['path'], '{') && $r['requires'] === []);
         if (($widget !== null && (! is_string($widget) || ! preg_match('/\A[a-z][a-z0-9._-]{0,63}\z/', $widget)))
             || ($schedule !== null && $scheduled === []) || ! $feeds instanceof stdClass || count((array) $feeds) > 5) {
             throw new InvalidExtension(['Check the widget key, hourly POST route and HTTPS feeds.']);
@@ -101,6 +106,57 @@ final readonly class ModuleManifest
         }
 
         return new self(array_values($module->permissions), $routes, $pages, $widget, $schedule, $urls, $hook);
+    }
+
+    /** @return array<string,string> */
+    private static function input(mixed $input, string $method): array
+    {
+        if ($method === 'GET' || ! $input instanceof stdClass || count((array) $input) > 32) {
+            throw new InvalidExtension(['Invalid module input schema.']);
+        }
+
+        foreach ((array) $input as $key => $type) {
+            if (! preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', (string) $key) || ! in_array($type, ['string', 'integer', 'number', 'boolean'], true)) {
+                throw new InvalidExtension(['Invalid module input field.']);
+            }
+        }
+
+        return (array) $input;
+    }
+
+    /** @return list<string> */
+    public function requiredPermissions(string $name): array
+    {
+        $route = array_find($this->routes, fn (array $route): bool => $route['name'] === $name);
+
+        return $route['requires'] ?? [];
+    }
+
+    public function accepts(string $name, mixed $body): bool
+    {
+        $route = array_find($this->routes, fn (array $route): bool => $route['name'] === $name);
+        $schema = $route['input'] ?? null;
+        if ($schema === null) {
+            return true;
+        }
+        if (! is_array($body) || array_diff_key($body, $schema) !== [] || array_diff_key($schema, $body) !== []) {
+            return false;
+        }
+
+        foreach ($schema as $key => $type) {
+            $value = $body[$key];
+            if (! match ($type) {
+                'string' => is_string($value),
+                'integer' => is_int($value),
+                'number' => is_int($value) || is_float($value),
+                'boolean' => is_bool($value),
+                default => false,
+            }) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static function path(mixed $path, bool $route): bool

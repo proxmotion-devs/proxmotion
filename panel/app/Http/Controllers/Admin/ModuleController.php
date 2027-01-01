@@ -64,12 +64,16 @@ final readonly class ModuleController
         $status = 502;
         try {
             abort_if($route['manage'] && ! $user->hasPermission(Permission::ModulesAct), 403);
+            foreach ($module->requiredPermissions($route['name']) as $permission) {
+                abort_unless($user->hasPermission(Permission::from($permission)), 403);
+            }
             // Laravel exempts GET from CSRF. A cross-site navigation must never run a management action.
             if ($route['manage'] && $request->isMethod('GET')) {
                 $site = $request->headers->get('Sec-Fetch-Site');
                 abort_unless($site === 'same-origin' || ($site === null && $request->expectsJson()), 403);
             }
             $body = self::body($request);
+            abort_unless($module->accepts($route['name'], $body), 422);
             $services = new ModuleServices($user, $module, new ModuleStore($extension, $user->id), $route['manage']);
             $directory = $packages->path($extension->key, $manifest->version);
             $answer = $process->call($directory, $manifest, $services, $route, $request->method(), $body);
