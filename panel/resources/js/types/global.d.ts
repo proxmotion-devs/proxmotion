@@ -1,5 +1,6 @@
 import type { Directive } from 'vue';
 import type { Auth } from '@/types/auth';
+import type { SharedModule } from '@/types/navigation';
 import type { Branding, ReverbClient } from '@/types/ui';
 
 // Extend ImportMeta interface for Vite...
@@ -38,6 +39,8 @@ declare module '@inertiajs/core' {
             manageThemes: boolean;
             /** Only on the pages of signed-in administrators. */
             reverb?: ReverbClient | null;
+            /** Modules the administrator may open that have navigation pages (docs/adr/0115). */
+            modules?: SharedModule[];
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

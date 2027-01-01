@@ -6,6 +6,7 @@ namespace Tests\Feature\Extensions;
 
 use App\Domain\Extensions\ExtensionCatalog;
 use App\Domain\Extensions\Extensions;
+use App\Domain\Extensions\ModuleFiles;
 use App\Domain\Installation\ComponentFeed;
 use App\Models\AuditLog;
 use App\Models\Extension;
@@ -247,6 +248,26 @@ class ExtensionTrustTest extends ExtensionTestCase
 
         $this->signIn($this->manager());
         $this->put("/admin/extension-publishers/{$publisher->id}", ['trusted' => true])->assertForbidden();
+    }
+
+    public function test_revoking_a_module_removes_its_pages_routes_and_files(): void
+    {
+        File::ensureDirectoryExists($this->work.'/source/ui');
+        File::put($this->work.'/source/ui/page.js', 'export default 1');
+        $file = $this->package(['api' => '1.1', 'module' => [
+            'permissions' => [], 'routes' => [['name' => 'index', 'method' => 'GET', 'path' => '/index']],
+            'pages' => [['key' => 'main', 'path' => '/', 'title' => ['en' => 'Main'], 'entry' => 'ui/page.js', 'nav' => true]],
+        ]]);
+        $extension = $this->install($file);
+        $base = '/admin/modules/'.$extension->key;
+        $asset = route('module-files', [ModuleFiles::token($extension, auth()->user()), 'ui/page.js']);
+        $this->get($asset)->assertOk();
+        $this->publish(['revoked' => [['digest' => $this->digest($file), 'reason' => ['en' => 'Withdrawn.']]]]);
+        $this->artisan('extensions:catalog')->assertSuccessful();
+        foreach ([$base, $base.'/-/frame/main', $base.'/-/api/index', $asset] as $address) {
+            $this->getJson($address)->assertNotFound();
+        }
+        $this->get(self::URL)->assertInertia(fn (Assert $page) => $page->where('modules', []));
     }
 
     public function test_trust_given_back_is_no_more_than_before(): void

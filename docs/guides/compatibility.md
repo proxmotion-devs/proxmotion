@@ -57,6 +57,6 @@ the automated tests only. Dates and details are in [the test backlog](test-backl
 | --- | --- | --- |
 | WHMCS module | WHMCS 8 or 9, PHP 7.2 or newer | Tests only, never in a real WHMCS |
 | WISECP module | WISECP 5, PHP 8.2 | The server form and settings in a real WISECP 5 beta, the rest in tests |
-| Extensions | Interface 1.0, panel 1.1.0 or newer | *Hardware monitor* and *QNAP NAS*: with recorded answers, never with a real device |
+| Extensions | Interface 1.0 for devices since panel 1.1.0. Panel modules require interface 1.1 (after panel 1.1.0). | *Hardware monitor* and *QNAP NAS*: with recorded answers, never with a real device |
 | Code themes | A build for the exact release | The bundled Default, Harbor and Compass |
 | Billing API | v1 | Tests of its documented contract |

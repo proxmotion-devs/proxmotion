@@ -153,7 +153,7 @@ final readonly class Extensions
                     if ($previous['unencrypted']) {
                         $this->forgetSignIns($extension);
                     }
-                    $this->interrupt($extension);
+                    $this->interrupt($extension, $target->parsedManifest());
                 });
             } catch (\Throwable $e) {
                 $this->packages->remove($extension->key, $target->version);
@@ -195,7 +195,7 @@ final readonly class Extensions
     /**
      * What a package changes about the installed version it would replace.
      *
-     * @return array{from: string, requests: list<string>, connection: array{from: string, to: string}|null, unencrypted: bool}|null null when it is not installed
+     * @return array{from: string, requests: list<string>, permissions?: list<string>, connection: array{from: string, to: string}|null, unencrypted: bool}|null null when it is not installed
      */
     public function changes(ExtensionPackage $package): ?array
     {
@@ -213,8 +213,10 @@ final readonly class Extensions
 
         return [
             'from' => $version->version, 'requests' => array_values(array_diff($requests($new), $requests($old))),
+            ...($new->module === null ? [] : ['permissions' => array_values(array_diff($new->module->permissions, $old->module->permissions ?? []))]),
             'connection' => $old !== null && [$old->scheme, $old->auth] === [$new->scheme, $new->auth] ? null
-                : ['from' => $old === null ? '?' : "{$old->scheme}, {$old->auth}", 'to' => "{$new->scheme}, {$new->auth}"],
+                : ['from' => $old === null ? '?' : ($old->scheme === null ? '—' : "{$old->scheme}, {$old->auth}"),
+                    'to' => $new->scheme === null ? '—' : "{$new->scheme}, {$new->auth}"],
             // The saved sign-ins were entered for an encrypted connection.
             'unencrypted' => $new->scheme === 'http' && $old?->scheme !== 'http',
         ];
@@ -225,7 +227,7 @@ final readonly class Extensions
     {
         $changes = $this->changes($package);
 
-        return $changes !== null && ($changes['requests'] !== [] || $changes['connection'] !== null);
+        return $changes !== null && (($changes['permissions'] ?? []) !== [] || $changes['requests'] !== [] || $changes['connection'] !== null);
     }
 
     /**
@@ -235,7 +237,7 @@ final readonly class Extensions
      * @param  bool  $trusted  whether an Owner agreed to trust its publisher
      * @param  string|null  $from  the installed version the administrator compared it with
      * @param  bool  $expansion  whether they agreed to what it may do more than that one
-     * @return array{Extension, array{from: string, requests: list<string>, connection: array{from: string, to: string}|null, unencrypted: bool}|null} with what it changed
+     * @return array{Extension, array{from: string, requests: list<string>, permissions?: list<string>, connection: array{from: string, to: string}|null, unencrypted: bool}|null} with what it changed
      *
      * @throws InvalidExtension
      */
@@ -255,6 +257,9 @@ final readonly class Extensions
                 throw new InvalidExtension([__('Another version was installed meanwhile. Look at the package again.')]);
             }
             if (! $expansion && $this->expands($package)) {
+                if (($changes['permissions'] ?? []) !== []) {
+                    throw new InvalidExtension([__('This version needs more panel permissions. Agree to them first.')]);
+                }
                 throw new InvalidExtension([__('This version may send new requests or connects in another way. Agree to that first.')]);
             }
             $manifest = $package->manifest;
@@ -290,7 +295,7 @@ final readonly class Extensions
                     if ($changes['unencrypted'] ?? false) {
                         $this->forgetSignIns($extension);
                     }
-                    $this->interrupt($extension);
+                    $this->interrupt($extension, $manifest);
                     if ($package->publicKey !== '') {
                         $this->publishers->record($manifest->publisher, $package->publicKey, $accepted ? $user : null);
                     }
@@ -334,7 +339,7 @@ final readonly class Extensions
             $versions = $extension->versions()->pluck('version')->all();
             DB::transaction(function () use ($extension): void {
                 Extension::query()->lockForUpdate()->find($extension->id);
-                if ($extension->devices()->doesntExist()) {
+                if ($extension->devices()->doesntExist() && $extension->moduleValues()->doesntExist()) {
                     $extension->delete();
 
                     return;
@@ -380,15 +385,39 @@ final readonly class Extensions
      */
     public function files(ExtensionVersion $version, string $key): string
     {
+        $this->checked($version, $key);
+
+        return $this->packages->path($key, $version->version);
+    }
+
+    /** Shared by device readings and modules. A menu reads one snapshot of the catalog and publishers. */
+    public function checkRun(Extension $extension, ExtensionVersion $version, ExtensionManifest $manifest, bool $menu = false): void
+    {
+        if ($extension->disabled_at !== null || $extension->uninstalled_at !== null || $extension->current_version_id !== $version->id
+            || $version->extension_id !== $extension->id || ! $manifest->isSupported() || ! $manifest->fitsPanel((string) config('proxmotion.version'))) {
+            throw new InvalidExtension(['It was not made for this version of the panel.']);
+        }
+        $refused = $menu
+            ? in_array($this->publishers->trust($extension->public_key, $extension->key, $version->digest), [Publishers::REVOKED, Publishers::WITHDRAWN], true)
+            : $this->publishers->refusal($extension->public_key, $version->digest) !== null;
+        if ($refused) {
+            throw new InvalidExtension(['The extension may no longer run. Its page says why.']);
+        }
+    }
+
+    public function checked(ExtensionVersion $version, string $key): ExtensionPackage
+    {
         $directory = $this->packages->path($key, $version->version);
         if (! is_dir($directory)) {
-            return $this->locked(fn (): string => is_dir($directory) ? $directory : $this->write($version, $key));
+            $this->locked(fn (): string => is_dir($directory) ? $directory : $this->write($version, $key));
         }
-        if (! hash_equals($version->digest, $this->packages->installed($directory)->digest)) {
+        $package = $this->packages->installed($directory);
+        if (! hash_equals($version->digest, $package->digest) || $package->manifest->id !== $key
+            || $version->version !== $package->manifest->version || $version->manifest !== $package->files[ExtensionManifest::FILE]) {
             throw new InvalidExtension(['The files of the extension belong to another package.']);
         }
 
-        return $directory;
+        return $package;
     }
 
     /** An Owner trusts a publisher or no longer does; then nothing it signed runs. */
@@ -396,7 +425,7 @@ final readonly class Extensions
     {
         $this->locked(fn () => DB::transaction(function () use ($publisher, $trusted): void {
             $this->publishers->change($publisher, $trusted);
-            Extension::query()->installed()->where('public_key', $publisher->public_key)->get()->each($this->interrupt(...));
+            Extension::query()->installed()->where('public_key', $publisher->public_key)->get()->each(fn (Extension $extension) => $this->interrupt($extension));
         }));
     }
 
@@ -408,8 +437,14 @@ final readonly class Extensions
     }
 
     /** Ends what is read now, whose result is then dropped, and reads the devices again. */
-    private function interrupt(Extension $extension): void
+    private function interrupt(Extension $extension, ?ExtensionManifest $manifest = null): void
     {
+        if ($manifest !== null && $manifest->scheme === null) {
+            $extension->devices()->toBase()->update(['is_enabled' => false, 'claimed_until' => null, 'next_read_at' => null]);
+            DeviceAlerts::stop($extension->devices()->pluck('id')->all());
+
+            return;
+        }
         $extension->devices()->toBase()->update(['claimed_until' => null, 'next_read_at' => now()]);
     }
 

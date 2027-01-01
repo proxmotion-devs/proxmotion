@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Domain\Access\AccessScope;
 use App\Domain\Dashboard\Attention;
+use App\Domain\Extensions\Modules;
 use App\Domain\Settings\Branding;
 use App\Domain\Settings\CustomerMaintenance;
 use App\Domain\Settings\Themes;
@@ -135,6 +136,8 @@ class HandleInertiaRequests extends Middleware
                 && $request->user()->hasPermission(Permission::DashboardView)
                 ? AccessScope::using(AccessScope::for($request->user()), fn (): array => app(Attention::class)->items($request->user()))
                 : [],
+            'modules' => fn (): array => self::passesAdminGates($request) && $request->routeIs('admin.*')
+                && $request->user()->hasPermission(Permission::ModulesUse) ? app(Modules::class)->menu() : [],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

@@ -26,8 +26,10 @@ defineProps<Props>();
                     <template v-if="index === breadcrumbs.length - 1">
                         <BreadcrumbPage
                             class="block max-w-48 truncate sm:max-w-80"
-                            :title="$t(item.title)"
-                            >{{ $t(item.title) }}</BreadcrumbPage
+                            :title="item.literal ? item.title : $t(item.title)"
+                            >{{
+                                item.literal ? item.title : $t(item.title)
+                            }}</BreadcrumbPage
                         >
                     </template>
                     <template v-else>
@@ -35,8 +37,12 @@ defineProps<Props>();
                             <Link
                                 :href="item.href"
                                 class="block max-w-48 truncate sm:max-w-80"
-                                :title="$t(item.title)"
-                                >{{ $t(item.title) }}</Link
+                                :title="
+                                    item.literal ? item.title : $t(item.title)
+                                "
+                                >{{
+                                    item.literal ? item.title : $t(item.title)
+                                }}</Link
                             >
                         </BreadcrumbLink>
                     </template>

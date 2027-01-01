@@ -27,6 +27,48 @@ class ExtensionManifestTest extends TestCase
         }
     }
 
+    public function test_only_api_1_1_modules_may_omit_both_device_fields(): void
+    {
+        $page = ['key' => 'overview', 'path' => '/', 'title' => ['en' => 'Summary', 'tr' => 'Özet'], 'entry' => 'ui/report.js'];
+        $route = ['name' => 'report.show', 'method' => 'GET', 'path' => '/reports/{id}'];
+        $module = ['permissions' => ['servers.view'], 'pages' => [$page], 'routes' => [$route]];
+        $both = [...self::sample(), 'api' => '1.1', 'module' => $module];
+        $only = $both;
+        unset($only['connection'], $only['requests']);
+        $parse = fn (array $data): ExtensionManifest => ExtensionManifest::parse(json_encode($data, JSON_THROW_ON_ERROR));
+        $this->assertSame('https', $parse($both)->scheme);
+        $this->assertNull($parse($only)->scheme);
+        $this->assertSame(['id' => 'Ab_1'], $parse($only)->module->match('GET', '/reports/Ab_1')['params']);
+        foreach (['/reports/../x', '/reports/a/b', '/reports//', '/reports/%2e', '/reports/'.str_repeat('x', 65)] as $path) {
+            $this->assertNull($parse($only)->module->match('GET', $path));
+        }
+
+        $bad = [[...$both, 'api' => '1.0'], [...$only, 'module' => null], [...$only, 'requests' => $both['requests']],
+            [...$only, 'connection' => $both['connection']], array_diff_key($only, ['module' => true])];
+        foreach ([
+            ['permissions' => ['servers.view', 'servers.view']], ['permissions' => ['billing.view']], ['permissions' => (object) []],
+            ['routes' => array_fill(0, 51, $route)], ['pages' => array_fill(0, 21, $page)], ['unexpected' => true],
+            ['routes' => [[...$route, 'method' => 'POST']]], ['routes' => [[...$route, 'manage' => 1]]],
+            ['routes' => [$route, [...$route, 'name' => 'other', 'path' => '/{section}/new']]],
+            ['routes' => [$route, [...$route, 'name' => 'other', 'path' => '/reports/{other}']]],
+            ['routes' => [[...$route, 'path' => '/{id}/{id}']]], ['routes' => [[...$route, 'path' => '/a/../b']]],
+            ['pages' => [[...$page, 'path' => '/-/api/data']]], ['pages' => [[...$page, 'path' => '/x/{id}']]],
+            ['pages' => [[...$page, 'title' => ['tr' => 'Özet']]]], ['pages' => [[...$page, 'title' => ['en' => 'x', 'tr' => '']]]],
+            ['pages' => [[...$page, 'entry' => 'ui/../x.js']]], ['pages' => [[...$page, 'style' => 'ui/x.js']]],
+            ['pages' => [$page, [...$page, 'key' => 'other']]], ['pages' => [$page, [...$page, 'path' => '/other']]],
+        ] as $change) {
+            $bad[] = [...$only, 'module' => [...$module, ...$change]];
+        }
+        foreach ($bad as $data) {
+            try {
+                $parse($data);
+                $this->fail((string) json_encode($data));
+            } catch (InvalidExtension $e) {
+                $this->assertNotEmpty($e->problems);
+            }
+        }
+    }
+
     public function test_it_names_what_is_wrong(): void
     {
         foreach ([

@@ -1,4 +1,4 @@
-Pages: 74/74 covered, 0 partial, 0 private
+Pages: 75/75 covered, 0 partial, 0 private
 Shared: 11/11 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
@@ -291,6 +291,12 @@ Devices across extensions, filtered by name, extension, health, reading status a
 Inputs: devices, filters, extensions, nodes
 Controller routes: @/routes/admin/devices:index
 SDK imports: DevicesProps, StatusTone, ThemePaginator, deviceStatus, mergeClasses, overview, screenLinks, useDevices, useFormatters, usePagination
+
+Phase 3 | pages/admin/modules/Show.vue | covered
+One page of an installed module in its sandboxed frame.
+Inputs: module, page, pages, frame, base, api, user
+Controller routes: @/routes/admin/extensions:index
+SDK imports: ModulePageProps, mergeClasses, useModulePage
 
 Phase 3 | pages/admin/extensions/Show.vue | covered
 One extension: enabling, uninstalling, its devices and the history an uninstalled one left.

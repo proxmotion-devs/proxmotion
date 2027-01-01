@@ -856,6 +856,10 @@ Per-user themes are also done: `users.theme` (null follows the panel), chosen un
 
 Every part of ADR 0067 is built; what is left are the open access-control (AC) browser checks of the test backlog.
 
+### Panel modules (ADR 0115)
+
+Extension API 1.1 adds optional pages and routes to signed packages. In `app/Domain/Extensions`, `ModuleManifest` validates and matches routes, `Modules` checks the current version for each page and the menu, and `ModuleFiles` issues eight-hour grants for static files under `ui/`. `ExtensionProcess` runs one call using the SDK in `resources/extensions/runtime.php`. `ModuleServices` checks permissions and scope. `ModuleStore` locks the extension before changing `module_values`. See [the author guide](docs/guides/extensions.md) and `tests/Feature/Extensions/ModuleTest.php`.
+
 ### Optional panel extensions (1.1.0 betas 12 to 26)
 
 The maintainers asked for it on 2026-12-28 as part of 1.1.0. [ADR 0109](docs/adr/0109-extensions.md) decides the runtime, the trust model and the contract; beta 12 built the manifest, the separate process and `extensions:check`; beta 13 the signed packages; beta 14 the Extension Center; beta 15 devices and the lifecycle. Beta 16 added trust and the catalog. Beta 17 brought the devices to the rest of the panel. Beta 18 added recovery and beta 19 energy accounting over what extensions report. Beta 20 put the first two extensions into the catalog and beta 21 widened the controllers of the hardware monitor. Beta 22 added limits for figures and the event log of devices, beta 23 the storages on a device, beta 24 the storage of a QNAP. Beta 25 added the *Backup jobs* page to the panel itself. Beta 26 joined the notifications of one outage. Next come more of [proxmotion-IPMI](https://github.com/proxmotion-devs/proxmotion-IPMI) and [proxmotion-QNAP](https://github.com/proxmotion-devs/proxmotion-QNAP), each with its own repository and release cycle. Keep billing modules on billing servers and guest app recipes inside their existing workflow. The goals:

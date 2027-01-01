@@ -5,6 +5,7 @@ namespace Tests\Feature\Security;
 use App\Domain\Access\PanelNetworks;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
+use App\Http\Middleware\RestrictPanelNetworks;
 use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,6 +64,11 @@ class PanelNetworksTest extends TestCase
         $open = [];
 
         foreach (app('router')->getRoutes() as $route) {
+            if ($route->getName() === 'module-files') {
+                $this->assertContains(RestrictPanelNetworks::class, $route->gatherMiddleware());
+
+                continue;
+            }
             if (! in_array('web', $route->gatherMiddleware(), true)) {
                 $open[] = $route->uri();
             }

@@ -51,6 +51,7 @@ use App\Http\Controllers\Admin\IpPoolController;
 use App\Http\Controllers\Admin\IpPoolRdnsController;
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\MaintenanceWindowController;
+use App\Http\Controllers\Admin\ModuleController;
 use App\Http\Controllers\Admin\NetworkStorageController;
 use App\Http\Controllers\Admin\NodeController;
 use App\Http\Controllers\Admin\NodeDiskController;
@@ -111,6 +112,13 @@ Route::put('energy/devices/{device}', [EnergyController::class, 'source'])->name
 Route::post('energy/tariffs', [EnergyController::class, 'store'])->name('energy.store');
 Route::put('energy/tariffs/{tariff}', [EnergyController::class, 'update'])->name('energy.update');
 Route::delete('energy/tariffs/{tariff}', [EnergyController::class, 'destroy'])->name('energy.destroy');
+
+Route::prefix('modules/{extension}')->name('modules.')->group(function (): void {
+    Route::get('-/frame/{page}', [ModuleController::class, 'frame'])->name('frame');
+    Route::match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '-/api/{path}', [ModuleController::class, 'call'])
+        ->where('path', '.*')->middleware('throttle:60,1,modules')->name('call');
+    Route::get('{path?}', [ModuleController::class, 'show'])->where('path', '.*')->name('show');
+});
 
 // Extensions that read devices (docs/adr/0109).
 Route::get('devices', [ExtensionDeviceController::class, 'inventory'])->name('devices.index');

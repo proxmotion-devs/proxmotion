@@ -81,7 +81,11 @@ export type {
     AppLayoutProps,
     AuthLayoutProps,
 } from '@/composables/useLayoutLinks';
-export type { BreadcrumbItem } from '@/types/navigation';
+export type {
+    BreadcrumbItem,
+    SharedModule,
+    SharedModulePage,
+} from '@/types/navigation';
 export { useLocale } from '@/composables/useLocale';
 export { useAppearance } from './appearance';
 
@@ -621,6 +625,16 @@ export {
     useExtension,
     type Props as ExtensionProps,
 } from '@/screens/admin/extensions/Show';
+
+export {
+    useModulePage,
+    type ModuleFrameState,
+    type ModuleNavPage,
+    type ModulePage,
+    type ModuleSummary,
+    type ModuleUser,
+    type Props as ModulePageProps,
+} from '@/screens/admin/modules/Show';
 
 export {
     useExtensionDevice,

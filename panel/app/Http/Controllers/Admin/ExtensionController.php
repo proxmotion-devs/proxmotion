@@ -62,10 +62,15 @@ final class ExtensionController extends Controller
         $package = $this->checked(fn () => $request->withPackage($catalog, fn (string $path) => $packages->read($path)));
         $trust = $publishers->trust($package->publicKey, $package->manifest->id, $package->digest);
 
+        $changes = $this->extensions->changes($package);
+        if (isset($changes['permissions'])) {
+            $changes['permissions'] = ExtensionCenter::labels($changes['permissions']);
+        }
+
         return back()->with('extension_inspection', [
             'digest' => $package->digest,
             'details' => $center->package($package),
-            'changes' => $this->extensions->changes($package),
+            'changes' => $changes,
             'expands' => $this->extensions->expands($package),
             'objections' => $this->extensions->objections($package),
             'trust' => $trust,
@@ -82,7 +87,7 @@ final class ExtensionController extends Controller
                 $this->extensions->install($path, (string) $request->string('digest'), $user, $request->boolean('trusted'), $request->validated('from'), $request->boolean('expansion'))];
         }));
         AuditLog::record($changes === null ? 'extension.installed' : 'extension.updated', $user, $extension, [
-            ...($changes === null ? [] : ['from' => $changes['from'], 'new_requests' => $changes['requests'], 'connection' => $changes['connection']]),
+            ...($changes === null ? [] : ['from' => $changes['from'], 'new_requests' => $changes['requests'], 'new_permissions' => $changes['permissions'] ?? [], 'connection' => $changes['connection']]),
             'extension' => $extension->key, 'version' => $package->manifest->version, 'publisher' => $package->manifest->publisher,
             'fingerprint' => $package->fingerprint(), 'digest' => $package->digest, 'trust' => $trust,
         ], $request->ip());

@@ -34,7 +34,7 @@ const { dashboard, isActive } = useLayoutLinks();
                     <Link
                         :href="item.href"
                         :aria-current="isActive(item.href) ? 'page' : undefined"
-                        >{{ $t(item.title) }}
+                        >{{ item.literal ? item.title : $t(item.title) }}
                         <small v-if="item.badge">{{
                             $t(item.badge)
                         }}</small></Link
@@ -46,7 +46,11 @@ const { dashboard, isActive } = useLayoutLinks();
                                 :aria-current="
                                     isActive(child.href) ? 'page' : undefined
                                 "
-                                >{{ $t(child.title) }}</Link
+                                >{{
+                                    child.literal
+                                        ? child.title
+                                        : $t(child.title)
+                                }}</Link
                             >
                         </li>
                     </ul>
@@ -57,7 +61,9 @@ const { dashboard, isActive } = useLayoutLinks();
     <main id="main-content" tabindex="-1">
         <ol v-if="breadcrumbs?.length" class="bar">
             <li v-for="(crumb, index) in breadcrumbs" :key="index">
-                <Link :href="crumb.href">{{ $t(crumb.title) }}</Link>
+                <Link :href="crumb.href">{{
+                    crumb.literal ? crumb.title : $t(crumb.title)
+                }}</Link>
             </li>
         </ol>
         <aside

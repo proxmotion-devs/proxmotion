@@ -160,7 +160,9 @@ final readonly class DevicePages
     public static function manifest(Extension $extension): ?ExtensionManifest
     {
         try {
-            return $extension->currentVersion?->parsedManifest();
+            $manifest = $extension->currentVersion?->parsedManifest();
+
+            return $manifest?->scheme === null ? null : $manifest;
         } catch (InvalidExtension) {
             return null;
         }

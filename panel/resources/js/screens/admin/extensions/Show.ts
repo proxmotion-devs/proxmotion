@@ -1,4 +1,4 @@
-import { router, setLayoutProps } from '@inertiajs/vue3';
+import { router, setLayoutProps, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { useLiveReload } from '@/composables/useLiveReload';
 import { usePendingVisit } from '@/lib/pendingVisit';
@@ -89,6 +89,20 @@ export function useExtension(props: Readonly<Props>) {
         });
     };
 
+    /** The pages of a module the menu links to (docs/adr/0115). */
+    const inertia = usePage();
+    const modulePages = computed(
+        () =>
+            inertia.props.modules?.find((module) => module.key === key.value)
+                ?.pages ?? [],
+    );
+    /** A module without devices has nothing to list. */
+    const hasDevices = computed(
+        () =>
+            props.devices.data.length > 0 ||
+            !props.extension.details ||
+            props.extension.details.connection !== null,
+    );
     const canDelete = computed(() => typed.value.trim() === key.value);
 
     return {
@@ -103,6 +117,8 @@ export function useExtension(props: Readonly<Props>) {
         deleting,
         typed,
         canDelete,
+        modulePages,
+        hasDevices,
         add: () => whenConfirmed(() => (adding.value = true)),
         setEnabled: (enabled: boolean) =>
             whenConfirmed(() =>

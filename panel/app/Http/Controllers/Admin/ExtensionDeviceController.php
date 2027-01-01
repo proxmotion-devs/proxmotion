@@ -83,6 +83,7 @@ final class ExtensionDeviceController extends Controller
     /** What certificate a device shows, for the form. */
     public function certificate(Request $request, Extension $extension): RedirectResponse
     {
+        abort_if(DevicePages::manifest($extension) === null, 404);
         $asked = $request->validate(['host' => 'required|string|max:253', 'port' => 'required|integer|between:1,65535']);
         $host = strtolower(trim($asked['host']));
         try {

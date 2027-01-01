@@ -1,0 +1,32 @@
+{
+    "format": 1,
+    "id": "server-summary",
+    "name": "Server summary",
+    "version": "1.0.0",
+    "publisher": "example",
+    "api": "1.1",
+    "namespace": "Example\\ServerSummary",
+    "description": {
+        "en": "Counts the servers you may see by state and keeps one shared note.",
+        "tr": "Görebildiğiniz sunucuları durumlarına göre sayar ve ortak bir not tutar."
+    },
+    "category": "other",
+    "panel": ">=1.1.0 <2.0.0",
+    "module": {
+        "permissions": ["servers.view"],
+        "routes": [
+            { "name": "summary", "method": "GET", "path": "/summary" },
+            { "name": "note.save", "method": "PUT", "path": "/note", "manage": true }
+        ],
+        "pages": [
+            {
+                "key": "summary",
+                "path": "/",
+                "title": { "en": "Summary", "tr": "Özet" },
+                "entry": "ui/summary.js",
+                "style": "ui/summary.css",
+                "nav": true
+            }
+        ]
+    }
+}

@@ -32,7 +32,10 @@ export type ExtensionDetails = {
     dependencies: Record<string, string>;
     /** The only requests it may send to a device. */
     requests: string[];
-    connection: string;
+    /** What a module may read from the panel, as English keys (docs/adr/0115). */
+    permissions?: string[];
+    /** Null for a package without devices. */
+    connection: string | null;
     languages: string[];
     size: number;
 };
@@ -83,6 +86,8 @@ export type ExtensionInspection = {
     changes: {
         from: string;
         requests: string[];
+        /** New panel permissions of a module, as English keys. */
+        permissions?: string[];
         connection: { from: string; to: string } | null;
         /** It leaves TLS: the saved sign-ins are deleted. */
         unencrypted: boolean;
