@@ -21,6 +21,8 @@ x-app: &app
     dockerfile: Dockerfile
   volumes:
     - ../../panel:/var/www/panel
+    # Read the proxy inventory from the checkout when no release manifest has been built.
+    - ../console-proxy/package-lock.json:/var/www/console-proxy/package-lock.json:ro
     - vendor:/var/www/panel/vendor
     - node-modules:/var/www/panel/node_modules
   environment:

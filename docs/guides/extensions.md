@@ -331,8 +331,8 @@ Allow 15 seconds, 100 service calls, 256 KiB of input and 2 MiB for the answer.
 
 ### Dashboard widgets, schedules and feeds
 
-These optional fields of `module` require a panel that supports Phase 2. A module with them
-will be rejected by 1.1.0-rc.5. Here is a fragment to add beside `pages` and `permissions`.
+These optional fields of `module` require 1.1.0-rc.6 or later. Earlier versions reject modules
+that declare them. Here is a fragment to add beside `pages` and `permissions`.
 
 ```json
 {
