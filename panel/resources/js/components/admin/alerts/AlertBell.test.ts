@@ -1,3 +1,4 @@
+import { translateKey } from '@/test/translateKey';
 import { mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import AlertBell from '@/components/admin/alerts/AlertBell.vue';
@@ -42,12 +43,7 @@ const mountBell = () =>
                 DropdownMenuContent: open,
             },
             mocks: {
-                $t: (key: string, replace?: Record<string, string>) =>
-                    Object.entries(replace ?? {}).reduce(
-                        (text, [name, value]) =>
-                            text.replace(`:${name}`, value),
-                        key,
-                    ),
+                $t: translateKey,
             },
         },
     });

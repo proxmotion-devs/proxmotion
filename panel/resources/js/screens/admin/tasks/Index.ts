@@ -1,4 +1,5 @@
-import { router, usePoll } from '@inertiajs/vue3';
+import { visitFilteredIndex } from '@/lib/filterQuery';
+import { usePoll } from '@inertiajs/vue3';
 import { computed, reactive, watch } from 'vue';
 import { TASK_TYPE_LABELS } from '@/lib/taskTypes';
 import { index } from '@/routes/admin/tasks';
@@ -60,20 +61,7 @@ export function useTasks(props: Props) {
     });
 
     function apply() {
-        router.visit(
-            index({
-                query: Object.fromEntries(
-                    Object.entries(form)
-                        .map(([key, value]) => [key, String(value).trim()])
-                        .filter(
-                            ([key, value]) =>
-                                value !== '' &&
-                                !(key === 'state' && value === 'all'),
-                        ),
-                ),
-            }),
-            { preserveScroll: true, preserveState: true },
-        );
+        visitFilteredIndex(index, form);
     }
     function show(state: TaskState) {
         form.state = state;

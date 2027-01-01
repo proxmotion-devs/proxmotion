@@ -1,3 +1,4 @@
+import { translateKey } from '@/test/translateKey';
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import CompassShow from '../../../../../themes/compass/pages/admin/nodes/Show.vue';
@@ -122,12 +123,7 @@ const mountPage = (
         global: {
             stubs: { NodeEvacuationLinks: true },
             mocks: {
-                $t: (key: string, replace?: Record<string, string>) =>
-                    Object.entries(replace ?? {}).reduce(
-                        (text, [name, value]) =>
-                            text.replace(`:${name}`, value),
-                        key,
-                    ),
+                $t: translateKey,
             },
         },
     });

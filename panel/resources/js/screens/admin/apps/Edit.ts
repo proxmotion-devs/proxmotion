@@ -1,3 +1,7 @@
+import {
+    installationStatusLabels as trialStatusLabels,
+    installationStatusTone,
+} from '@/lib/installationStatus';
 import { fields } from '../infrastructure';
 import { destroy } from '@/routes/admin/apps';
 import type { AppOsVersion } from '@/lib/appFilters';
@@ -409,25 +413,8 @@ export function useEdit(props: Readonly<Props>) {
         });
 
     // Trial runs of the saved draft on test servers (docs/adr/0018 §7).
-    const trialStatusLabels: Record<AppInstallationStatus, string> = {
-        queued: 'Queued',
-        installing: 'Installing',
-        installed: 'Installed',
-        failed: 'Failed',
-        uninstalling: 'Uninstalling',
-        uninstall_failed: 'Uninstall failed',
-        upgrading: 'Upgrading',
-        upgrade_failed: 'Upgrade failed',
-        removed: 'Removed',
-    };
     const trialStatusTone = (status: AppInstallationStatus) =>
-        status === 'installed'
-            ? 'success'
-            : ['failed', 'uninstall_failed', 'upgrade_failed'].includes(status)
-              ? 'danger'
-              : ['installing', 'uninstalling', 'upgrading'].includes(status)
-                ? 'progress'
-                : 'neutral';
+        installationStatusTone[status];
 
     // The saved draft was installed without errors by a trial.
     const draftTried = computed(() =>

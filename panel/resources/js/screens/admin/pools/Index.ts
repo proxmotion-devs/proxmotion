@@ -1,3 +1,4 @@
+import { visitFilteredIndex } from '@/lib/filterQuery';
 import { router } from '@inertiajs/vue3';
 import { computed, reactive, watch } from 'vue';
 import { percentage } from '@/lib/format';
@@ -130,21 +131,7 @@ export function useNodePools(props: Readonly<Props>) {
         node: props.filters.node ?? '',
         search: props.filters.search ?? '',
     });
-    const apply = () =>
-        router.visit(
-            index({
-                query: Object.fromEntries(
-                    Object.entries(form)
-                        .map(([key, value]) => [key, value.trim()])
-                        .filter(
-                            ([key, value]) =>
-                                value !== '' &&
-                                !(key === 'state' && value === 'all'),
-                        ),
-                ),
-            }),
-            { preserveScroll: true, preserveState: true },
-        );
+    const apply = () => visitFilteredIndex(index, form);
 
     const rows = computed(() =>
         props.pools.data.map((pool) => ({

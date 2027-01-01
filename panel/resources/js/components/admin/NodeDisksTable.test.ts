@@ -1,3 +1,4 @@
+import { translateKey } from '@/test/translateKey';
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import NodeDisksTable from '@/components/admin/NodeDisksTable.vue';
@@ -73,12 +74,7 @@ describe('NodeDisksTable', () => {
             global: {
                 stubs: { ConfirmDelete: true },
                 mocks: {
-                    $t: (key: string, replace?: Record<string, string>) =>
-                        Object.entries(replace ?? {}).reduce(
-                            (text, [name, value]) =>
-                                text.replace(`:${name}`, value),
-                            key,
-                        ),
+                    $t: translateKey,
                 },
             },
         });
