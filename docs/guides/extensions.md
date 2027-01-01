@@ -327,6 +327,49 @@ Allow 15 seconds, 100 service calls, 256 KiB of input and 2 MiB for the answer.
   Keys may have 100 characters, values 64 KiB, with 1,000 keys and 8 MiB total.
   Values survive uninstall until an administrator deletes the extension's history.
 
+### Dashboard widgets, schedules and feeds
+
+These optional fields of `module` require a panel that supports Phase 2. A module with them
+will be rejected by 1.1.0-rc.5. Here is a fragment to add beside `pages` and `permissions`.
+
+```json
+{
+    "widget": "status",
+    "schedule": "refresh",
+    "feeds": { "summary": "https://example.org/status.json" },
+    "routes": [
+        { "name": "refresh", "path": "/refresh", "method": "POST", "manage": true }
+    ]
+}
+```
+
+Replace the example URL with your public JSON endpoint. In the handler for `refresh`:
+
+```php
+$summary = $panel->feed('summary');
+if (is_string($summary['status'] ?? null)) {
+    $panel->store->put('status', $summary['status']);
+}
+return new ModuleResponse(null, 204);
+```
+
+- **Widget** — The key names a private string in the administrator's store. The all-nodes dashboard
+  shows the first 240 characters as plain text and links to the first page. Delete the key to hide it.
+  The dashboard runs no module code. Use a non-sensitive status, since a stored string can outlive
+  a change of node scope.
+- **Schedule** — Declare one parameterless POST route with `manage`. An Owner enables it on
+  *Extensions → Module access*. The last Owner to save with the schedule checked runs it under
+  their own account. At the top of each hour `modules:hourly` checks the account, role, permissions,
+  package and trust again. It supplies a null body. Only that Owner sees values saved by the run.
+  The audit log records the result without the payload.
+- **Feeds** — Declare up to five exact public HTTPS URLs with plain paths. An Owner checks each
+  allowed address separately. A management route may fetch one feed by name per call. The panel
+  performs a GET, pins a public IPv4 address for the connection, refuses redirects and limits the
+  JSON response to 64 KiB. No custom query, body, headers or credentials are passed.
+  Choose endpoints you trust. A request reveals its timing and the panel's outgoing address.
+- Schedules and feeds start off. Updating, rolling back or removing the package clears these approvals.
+  Clearing a checkbox and saving revokes the corresponding approval.
+
 ### The page
 
 The panel writes the document: `<div id="app"></div>`, your `style` and your `entry` as a JavaScript module. It runs in a

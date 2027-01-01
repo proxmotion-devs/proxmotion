@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Dashboard\Overview;
 use App\Domain\Extensions\DeviceInventory;
+use App\Domain\Extensions\Modules;
 use App\Domain\Installation\SetupProgress;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\Permission;
@@ -56,6 +57,7 @@ class DashboardController extends Controller
         $tasks = Overview::taskQuery($request);
 
         return Inertia::render('admin/Dashboard', [
+            'moduleWidgets' => fn () => $node === null ? app(Modules::class)->widgets($user) : [],
             'scope' => $node?->uuid,
             'range' => $range,
             'nodeOptions' => fn () => Node::query()->inScope()->with('cluster:id,name')->orderBy('cluster_id')->orderBy('name')->get(['id', 'uuid', 'name', 'cluster_id', 'status'])

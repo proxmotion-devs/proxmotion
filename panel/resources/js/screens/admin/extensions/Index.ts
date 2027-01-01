@@ -62,6 +62,13 @@ export type ExtensionState =
     | 'incompatible';
 
 export type InstalledExtension = {
+    automation?: {
+        feeds: string[];
+        schedule: string | null;
+        enabled: boolean;
+        allowed: string[];
+        digest: string;
+    };
     key: string;
     name: string;
     version: string | null;
@@ -312,8 +319,14 @@ export function useExtensions(props: Props) {
         saveScope: (key: string, event: Event) => {
             if (!props.confirmed) return confirmPassword();
             const data = new FormData(event.currentTarget as HTMLFormElement);
+            const digest = data.get('digest');
             visit('scope-' + key, changeScope(key), {
-                data: { nodes: data.getAll('nodes').map(Number) },
+                data: {
+                    nodes: data.getAll('nodes').map(Number),
+                    digest: typeof digest === 'string' ? digest : '',
+                    feeds: data.getAll('feeds').map(String),
+                    schedule: data.has('schedule'),
+                },
             });
         },
         askWithdraw: (publisher: ExtensionPublisher) => {

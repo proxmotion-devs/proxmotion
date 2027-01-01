@@ -3,7 +3,7 @@ Shared: 11/11 covered, 0 partial, 0 private
 
 Phase 2 | pages/admin/Dashboard.vue | covered
 Counts, ranges, alerts, setup progress, refresh and drill-down links.
-Inputs: scope, range, nodeOptions, refreshSeconds, live, history, recentTasks, tasksQuery, guestTraffic, scopedServers, top, ipAddresses, disks, devices?, storage, storageThresholds, thresholds, setup, stats
+Inputs: moduleWidgets?, scope, range, nodeOptions, refreshSeconds, live, history, recentTasks, tasksQuery, guestTraffic, scopedServers, top, ipAddresses, disks, devices?, storage, storageThresholds, thresholds, setup, stats
 Controller routes: @/routes/admin/servers:index | @/routes/admin:dashboard
 Page test: resources/js/pages/admin/Dashboard.test.ts
 SDK imports: ALERT_LABELS, AlertItem, DashboardProps, DashboardRange, DashboardThresholds, GuestTraffic, HealthProblem, HistoryPoint, IpAddressUse, ListedDisk, LiveNode, LiveOverview, NodeDisk, NodeStatus, NodeStorage, RecentTask, SetupProgress, StatusTone, StorageOverview, TaskType, TasksQuery, TopItem, deviceStatus, diskCounters, dismissDashboardAlerts, forgetMissingDisk, lifeLabel, mergeClasses, overview, screenLinks, serverNow, smartLabel, useDashboard, useFormatters, useRecentTasks, useSetupSteps

@@ -113,6 +113,7 @@ final class ExtensionProcess
                 ...$start,
             ], $deadline);
             $requests = 0;
+            $feedRead = false;
             while (true) {
                 $message = $this->read($pipes, $buffer, $errors, $deadline, $module ? self::MAX_ANSWER : self::MAX_LINE);
                 if (is_array($message['result'] ?? null)) {
@@ -121,6 +122,10 @@ final class ExtensionProcess
                 if ($service instanceof ModuleServices) {
                     if (++$requests > 100 || ! is_array($message['call'] ?? null)) {
                         throw new ExtensionFailure(ExtensionFailure::CRASHED, 'The module could not complete the request.');
+                    }
+                    if (($message['call']['method'] ?? null) === 'feed') {
+                        abort_if($feedRead || $deadline - hrtime(true) < 6_000_000_000, 429);
+                        $feedRead = true;
                     }
                     $this->write($pipes[0], ['data' => $service->answer($message['call'])], $deadline);
 

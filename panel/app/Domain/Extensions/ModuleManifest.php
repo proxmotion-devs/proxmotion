@@ -18,12 +18,21 @@ final readonly class ModuleManifest
      * @param  list<string>  $permissions
      * @param  list<Route>  $routes
      * @param  list<Page>  $pages
+     * @param  array<string,string>  $feeds
      */
-    private function __construct(public array $permissions, public array $routes, public array $pages) {}
+    private function __construct(public array $permissions, public array $routes, public array $pages, public ?string $widget, public ?string $schedule, public array $feeds) {}
+
+    /** @return list<string> */
+    public function capabilities(): array
+    {
+        return [...array_map(fn (string $url): string => 'GET '.$url, array_values($this->feeds)),
+            ...($this->schedule === null ? [] : ['Hourly POST '.$this->schedule]),
+            ...($this->widget === null ? [] : ['Dashboard widget '.$this->widget])];
+    }
 
     public static function parse(mixed $module): self
     {
-        if (! $module instanceof stdClass || array_diff(array_keys((array) $module), ['permissions', 'routes', 'pages']) !== []
+        if (! $module instanceof stdClass || array_diff(array_keys((array) $module), ['permissions', 'routes', 'pages', 'widget', 'schedule', 'feeds']) !== []
             || ! is_array($module->permissions ?? null) || count($module->permissions) > count(self::PERMISSIONS)
             || ! array_all($module->permissions, fn (mixed $p): bool => in_array($p, self::PERMISSIONS, true))
             || array_unique($module->permissions) !== $module->permissions
@@ -65,7 +74,23 @@ final readonly class ModuleManifest
             $pages[] = ['key' => $page->key, 'path' => $page->path, 'title' => $title, 'entry' => $page->entry, 'style' => $page->style ?? null, 'nav' => $page->nav ?? false];
         }
 
-        return new self(array_values($module->permissions), $routes, $pages);
+        $widget = $module->widget ?? null;
+        $schedule = $module->schedule ?? null;
+        $feeds = $module->feeds ?? new stdClass;
+        $scheduled = array_filter($routes, fn (array $r): bool => $r['name'] === $schedule && $r['method'] === 'POST' && ! str_contains($r['path'], '{'));
+        if (($widget !== null && (! is_string($widget) || ! preg_match('/\A[a-z][a-z0-9._-]{0,63}\z/', $widget)))
+            || ($schedule !== null && $scheduled === []) || ! $feeds instanceof stdClass || count((array) $feeds) > 5) {
+            throw new InvalidExtension(['Check the widget key, hourly POST route and HTTPS feeds.']);
+        }
+        $urls = [];
+        foreach ((array) $feeds as $name => $url) {
+            if (! is_string($name) || ! preg_match('/\A[a-z][a-z0-9_-]{0,39}\z/', $name) || ! is_string($url) || ! ModuleFeed::valid($url)) {
+                throw new InvalidExtension(['Check the widget key, hourly POST route and HTTPS feeds.']);
+            }
+            $urls[$name] = $url;
+        }
+
+        return new self(array_values($module->permissions), $routes, $pages, $widget, $schedule, $urls);
     }
 
     private static function path(mixed $path, bool $route): bool

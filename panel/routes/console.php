@@ -3,6 +3,9 @@
 use App\Console\Commands\MeasureClock;
 use App\Domain\Extensions\DeviceReader;
 use App\Domain\Extensions\ExtensionCatalog;
+use App\Domain\Extensions\ExtensionPackages;
+use App\Domain\Extensions\ExtensionProcess;
+use App\Domain\Extensions\Modules;
 use App\Domain\Health\Heartbeats;
 use App\Domain\Infrastructure\NodeMaintenance;
 use App\Domain\Installation\ComponentChecks;
@@ -171,12 +174,17 @@ Schedule::command('model:prune', ['--model' => [Task::class, ServerMove::class, 
 Schedule::command('nodes:stats')->everyTenSeconds()->withoutOverlapping(2)->onOneServer();
 
 // The devices of extensions (docs/adr/0109 §9): in processes of their own, next to each other, never in the queue.
+Artisan::command('modules:hourly', function (Modules $modules, ExtensionProcess $process, ExtensionPackages $packages): int {
+    return $modules->runHourly($process, $packages) === 0 ? 0 : 1;
+})->purpose('Run the hourly routes of approved modules');
+
 Artisan::command('extensions:collect', function (DeviceReader $reader): int {
     $read = $reader->collect();
     $this->info($read === null ? 'Enough devices are being read already.' : "Devices read: {$read}.");
 
     return 0;
 })->purpose('Read the devices of extensions that are due');
+Schedule::command('modules:hourly')->hourly()->onOneServer()->withoutOverlapping(60)->runInBackground();
 Schedule::command('extensions:collect')->everyMinute()->when(fn (): bool => ExtensionDevice::query()->where('is_enabled', true)->exists())->onOneServer()->runInBackground();
 Schedule::command('model:prune', ['--model' => [ExtensionReading::class, EnergyHour::class]])->daily()->withoutOverlapping(60)->onOneServer();
 

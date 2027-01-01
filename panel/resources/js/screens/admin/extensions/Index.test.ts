@@ -179,16 +179,28 @@ it('sends only the selected nodes and can revoke them all', () => {
     box.type = 'checkbox';
     box.name = 'nodes';
     box.value = '17';
-    form.append(box);
+    const feed = document.createElement('input');
+    feed.type = 'checkbox';
+    feed.name = 'feeds';
+    feed.value = 'https://example.org/status.json';
+    const schedule = document.createElement('input');
+    schedule.type = 'checkbox';
+    schedule.name = 'schedule';
+    form.append(box, feed, schedule);
     form.addEventListener('submit', (event) => {
         useExtensions(props()).saveScope('sample', event);
     });
-    box.checked = true;
+    box.checked = feed.checked = schedule.checked = true;
     form.dispatchEvent(new Event('submit'));
     expect(visit.mock.calls[0][1]).toMatchObject({ data: { nodes: [17] } });
-    box.checked = false;
+    expect(visit.mock.calls[0][1]).toMatchObject({
+        data: { feeds: [feed.value], schedule: true },
+    });
+    box.checked = feed.checked = schedule.checked = false;
     form.dispatchEvent(new Event('submit'));
-    expect(visit.mock.calls[1][1]).toMatchObject({ data: { nodes: [] } });
+    expect(visit.mock.calls[1][1]).toMatchObject({
+        data: { nodes: [], feeds: [], schedule: false },
+    });
 });
 
 it('says why an action was refused', () => {

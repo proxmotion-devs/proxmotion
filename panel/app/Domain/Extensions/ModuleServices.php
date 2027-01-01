@@ -31,7 +31,7 @@ final readonly class ModuleServices
             'nodes' => Permission::NodesView,
             'clusters' => Permission::ClustersView,
             'locations' => Permission::LocationsView,
-            'user', 'store.get', 'store.list', 'store.put', 'store.delete' => null,
+            'feed', 'user', 'store.get', 'store.list', 'store.put', 'store.delete' => null,
             default => abort(403),
         };
         if ($permission !== null) {
@@ -39,6 +39,7 @@ final readonly class ModuleServices
         }
 
         return match ($method) {
+            'feed' => $this->feed($call['name'] ?? null),
             'user' => [
                 'name' => $this->user->name, 'locale' => app()->getLocale(),
                 'permissions' => array_values(array_filter($this->module->permissions, $this->user->hasPermission(...))),
@@ -51,6 +52,16 @@ final readonly class ModuleServices
             'store.list' => $this->store->keys(),
             default => $this->stored($method, $call),
         };
+    }
+
+    private function feed(mixed $name): mixed
+    {
+        abort_unless(is_string($name) && $this->manage && $this->user->hasPermission(Permission::ModulesAct), 403);
+        $extension = $this->store->extension;
+        $url = $this->module->feeds[$name] ?? abort(403);
+        abort_unless(in_array($url, $extension->module_feeds ?? [], true), 403);
+
+        return ModuleFeed::read($url);
     }
 
     /** @return Builder<Node> */

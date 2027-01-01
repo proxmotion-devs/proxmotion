@@ -39,6 +39,11 @@ final readonly class Panel
         $this->store = new Store;
     }
 
+    public function feed(string $name): mixed
+    {
+        return Channel::call('feed', ['name' => $name]);
+    }
+
     /**
      * @param  array<string, string>  $filters
      * @return list<array<string, mixed>>
