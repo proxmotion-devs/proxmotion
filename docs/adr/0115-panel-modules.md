@@ -70,7 +70,9 @@ only the manifest in the database and not the files. The panel looks this up on 
 
 ## 5. What a module may ask the panel for
 
-Each call checks three things: the manifest lists the permission, the user holds it, and the records are in the user's
+An Owner selects nodes for each extension. The default is empty. Inventory is restricted
+to those nodes, their servers and their parent clusters and locations, even for Owners.
+Each call also checks three things: the manifest lists the permission, the user holds it, and the records are in the user's
 resource scope. Phase 1 has:
 
 | Call | Permission |
@@ -84,7 +86,7 @@ resource scope. Phase 1 has:
 
 Answers are written by name from a fixed list of columns, never whole models, and never hold secrets, tokens, passwords,
 notes or a customer's billing identifiers. `store` keeps JSON values for the module in the panel's database: a key of
-at most 100 characters, 64 KB per value, 1,000 keys and 8 MB per module. Uninstalling keeps the values with the history of the devices;
+at most 100 characters, 64 KB per value, 1,000 keys and 8 MB per administrator per module. Legacy shared entries have no owner and cannot be read by a module. Uninstalling keeps the values with the history of the devices;
 deleting the history deletes them.
 
 A request may take 15 seconds and 100 calls. A body may have 256 KB, an answer 2 MB. A module that crashes or

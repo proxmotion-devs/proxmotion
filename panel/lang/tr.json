@@ -1,4 +1,7 @@
 {
+    "Module access": "Modül erişimi",
+    "Only selected nodes and their servers are visible. An empty selection blocks inventory access, even for Owners.": "Yalnızca seçilen düğümler ve sunucuları görünür. Seçim boşsa Sahipler için bile envanter erişimi kapalıdır.",
+    "Save module access": "Modül erişimini kaydet",
     "A module needs extension API 1.1.": "Modül için eklenti API sürümü 1.1 gerekir.",
     "Check the module permissions, routes and pages.": "Modül izinlerini, rotalarını ve sayfalarını kontrol edin.",
     "The module has an invalid or repeated route. Every method except GET requires manage.": "Modülde geçersiz veya yinelenen bir rota var. GET dışındaki her yöntem için manage gerekir.",

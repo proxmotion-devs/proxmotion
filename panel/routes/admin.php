@@ -130,6 +130,7 @@ Route::middleware(['throttle:30,1', 'password.confirm'])->group(function (): voi
     Route::put('extension-publishers/{publisher}', [ExtensionController::class, 'publisher'])->name('extensions.publisher');
     Route::post('extensions/{extension}/repair', [ExtensionController::class, 'repair'])->name('extensions.repair');
     Route::post('extensions/{extension}/rollback', [ExtensionController::class, 'rollback'])->name('extensions.rollback');
+    Route::put('extensions/{extension}/scope', [ExtensionController::class, 'scope'])->name('extensions.scope');
     Route::put('extensions/{extension}/state', [ExtensionController::class, 'state'])->name('extensions.state');
     Route::delete('extensions/{extension}', [ExtensionController::class, 'destroy'])->name('extensions.destroy');
     Route::delete('extensions/{extension}/history', [ExtensionController::class, 'destroyHistory'])->name('extensions.history.destroy');

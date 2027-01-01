@@ -7,8 +7,8 @@
     "api": "1.1",
     "namespace": "Example\\ServerSummary",
     "description": {
-        "en": "Counts the servers you may see by state and keeps one shared note.",
-        "tr": "Görebildiğiniz sunucuları durumlarına göre sayar ve ortak bir not tutar."
+        "en": "Counts the servers you may see by state and keeps a private note per administrator.",
+        "tr": "Görebildiğiniz sunucuları durumlarına göre sayar ve her yönetici için ayrı bir not tutar."
     },
     "category": "other",
     "panel": ">=1.1.0 <2.0.0",

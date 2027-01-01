@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 /**
  * An installed extension (docs/adr/0109 §8). Only Domain/Extensions/Extensions writes it.
  *
+ * @property list<int>|null $module_nodes
  * @property int $id
  * @property string $key
  * @property string $name
@@ -43,7 +44,7 @@ class Extension extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['disabled_at' => 'datetime', 'uninstalled_at' => 'datetime'];
+        return ['module_nodes' => 'array', 'disabled_at' => 'datetime', 'uninstalled_at' => 'datetime'];
     }
 
     /** @param Builder<Extension> $query */
