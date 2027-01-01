@@ -267,6 +267,28 @@ it('never restores a provider secret and drops credentials on a driver switch', 
     state.runTest(dns);
     expect(visit).toHaveBeenCalledOnce();
 });
+it('submits only Cloudflare credentials and clears the token on driver change', () => {
+    const put = vi.spyOn(router, 'put').mockImplementation(() => {});
+    const state = useDnsProviders();
+    state.openForm({
+        ...dns,
+        driver: 'cloudflare',
+        has_api_token: true,
+        default_ttl: 300,
+    });
+    expect(state.form.api_token).toBe('');
+    state.form.api_token = 'scoped-token';
+    state.form.default_ttl = 600;
+    state.submit();
+    expect(put.mock.calls[0][1]).toEqual({
+        name: dns.name,
+        driver: 'cloudflare',
+        api_token: 'scoped-token',
+        default_ttl: 600,
+    });
+    state.form.driver = 'powerdns';
+    expect(state.form.api_token).toBe('');
+});
 it('preserves rule order, row validation, protocol constraints and the original draft', () => {
     const put = vi.spyOn(router, 'put').mockImplementation(() => {});
     const state = useFirewallRulesets();

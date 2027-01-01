@@ -3268,3 +3268,39 @@ modules (§§4–5) stay outside the scope. The Windows checks passed on Server 
   lint and types passed. Vitest passed 790 tests with 2 skipped, including
   unchanged, changed and interrupted reloads, CVE filtering and the single
   daily reading in both layouts. Default, Compass and Harbor builds passed.
+
+### Deployment verification for [#562](https://github.com/proxmotion-devs/proxmotion/pull/562)
+
+- All 17 pull request checks passed. The lab checked out merge commit
+  89dc7982. All three theme builds passed verification. All eight containers
+  were running and both /login and /up returned HTTP 200.
+- The fresh checks returned zero findings across 220 panel components and
+  one host finding, Redis CVE-2026-156562. The Unit Java CVE was absent
+  from both the current findings and remediation history. Rechecked that
+  Redis did not expose either RESTORE command.
+- The catalog returned 24 entries. QEMU showed two package rows and 20
+  notices. The delayed Proxmox VE job returned six public notices and
+  the inventory showed eight package rows. Separate live HTTPS tests also
+  returned notices for VirtIO, FreeBSD, Windows Server, Plesk, Ubuntu,
+  nginx, PHP, Redis and Ceph. FreeBSD returned no point-release metadata.
+  These counts describe feed coverage, not confirmed host exposure.
+
+## 2027-01-01 · Module route validation and Cloudflare PTR provider
+
+- Issue #546 follow-up: isolated SDK route schemas reject unexpected or
+  incorrectly typed request fields before execution. Route view permissions
+  are checked for administrators, including those already granted access to
+  the module. Offline management routes accept JSON request fixtures.
+  The full disposable PHP suite passed 3,034 tests (28,709 assertions,
+  23 skipped).
+- Issue #558: mocked Cloudflare zone resolution, active token verification,
+  PTR creation, replacement, deletion, idempotent deletion and a sanitized
+  rate-limit failure passed alongside the existing PowerDNS suite (23
+  tests, 144 assertions). Credential encryption and write-only editing
+  passed. The full run passed 3,034 tests and found two untranslated keys
+  in one translation assertion. Both keys were added and the eight focused
+  translation and Cloudflare tests passed on the corrected source.
+  The lab has no approved Cloudflare reverse zone/token for a live DNS
+  write test. Existing DNS assignments were left intact.
+- Cloudflare frontend formatting, lint, Vue types, 10 networking tests and
+  all Default, Compass and Harbor builds passed on the corrected tree.

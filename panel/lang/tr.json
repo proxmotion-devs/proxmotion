@@ -1,4 +1,7 @@
 {
+    "The reverse zone must already exist in Cloudflare. Use a scoped token with Zone DNS Edit and Zone Read.": "Ters DNS bölgesi Cloudflare üzerinde hazır olmalıdır. Zone DNS Edit ve Zone Read izinli kapsamlı bir belirteç kullanın.",
+    "TTL (seconds)": "TTL (saniye)",
+    "TTL must be 1 or at least 60 seconds.": "TTL 1 veya en az 60 saniye olmalıdır.",
     "Search by CVE, component or version": "CVE, bileşen veya sürüm ara",
     "All products": "Tüm ürünler",
     "All severities": "Tüm önem düzeyleri",
@@ -625,6 +628,8 @@
     "Apply to nodes": "Node’lara uygula",
     "Maximum servers": "En fazla sunucu sayısı",
     "API hosts": "API sunucuları",
+    "Cloudflare": "Cloudflare",
+    "API token": "API belirteci",
     "API key": "API anahtarı",
     "API token ID": "API token ID'si",
     "API token permissions": "API token yetkileri",

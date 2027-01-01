@@ -42,3 +42,15 @@ Hard-coding any one of these would tie the project to one company's setup (AGENT
 - New tables/columns: `dns_providers`, `ip_pools.dns_provider_id`, `ip_pools.reverse_zone`, `ip_addresses.ptr`, `ip_addresses.ptr_synced_at`.
 - Driver tests use `Http::fake()`; the PowerDNS driver is not verified against a real server until an integration test exists.
 - Classless (RFC 2317) delegations are out of scope for the first version; the admin sets the zone name the driver must write to.
+
+## Cloudflare DNS
+
+Select Cloudflare on the DNS providers page and assign it to an existing
+reverse zone on the IP pool. Use a scoped API token with Zone:Zone:Read
+and Zone:DNS:Edit for the delegated zones. The token is encrypted and
+write-only; the official HTTPS API endpoint is fixed. The TTL defaults to
+300 seconds; 1 selects automatic TTL. Zone IDs are cached per token and zone
+for five minutes. PTR names and targets are normalized, and records are
+looked up by the exact PTR name. Missing records on deletion are successful.
+The API token check verifies active status; it does not create DNS records.
+The existing queue and retry behavior applies.
