@@ -133,7 +133,7 @@ class ProvisioningBatchController extends Controller
             throw ValidationException::withMessages(['os_template' => __('Select an active OS template allowed by this package.')]);
         }
 
-        if ($package !== null && ! $package->network_models->contains($network)) {
+        if ($package !== null && ! $package->allowsNetworkModel($network)) {
             throw ValidationException::withMessages(['network_model' => __('This package does not allow the selected network model.')]);
         }
 

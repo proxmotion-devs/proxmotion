@@ -33,6 +33,8 @@ use Inertia\Response;
 
 class OsTemplateController extends Controller
 {
+    use DeletesPackageDependency;
+
     public function index(Request $request): Response
     {
         $section = match ($request->query('section')) {
@@ -253,20 +255,6 @@ class OsTemplateController extends Controller
 
     public function destroy(Request $request, OsTemplate $osTemplate): RedirectResponse
     {
-        // Packages would silently allow every template (docs/adr/0040).
-        $packages = $osTemplate->packages()->count();
-
-        if ($packages > 0) {
-            $this->toast('error', ':count packages use this OS template. Remove it from them first.', ['count' => (string) $packages]);
-
-            return back();
-        }
-
-        AuditLog::record('os_template.deleted', $request->user(), $osTemplate, ['name' => $osTemplate->name], $request->ip());
-        $osTemplate->delete();
-
-        $this->toast('success', 'OS template deleted.');
-
-        return to_route('admin.os-templates.index');
+        return $this->deleteIfUnused($request, $osTemplate);
     }
 }

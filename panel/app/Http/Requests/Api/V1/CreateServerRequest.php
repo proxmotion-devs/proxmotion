@@ -87,7 +87,7 @@ class CreateServerRequest extends FormRequest
 
             $package = $this->package();
 
-            if ($package !== null && ! $package->network_models->contains($this->networkModel())) {
+            if ($package !== null && ! $package->allowsNetworkModel($this->networkModel())) {
                 $validator->errors()->add('network_model', __('This package does not allow the selected network model.'));
             }
 

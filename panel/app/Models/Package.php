@@ -122,6 +122,11 @@ class Package extends Model
         return $this->belongsToMany(OsTemplate::class);
     }
 
+    public function allowsNetworkModel(NetworkModel $model): bool
+    {
+        return $this->network_models->contains($model);
+    }
+
     /** Whether the package's servers may use the template: always when it names none. */
     public function allowsOsTemplate(OsTemplate $template): bool
     {

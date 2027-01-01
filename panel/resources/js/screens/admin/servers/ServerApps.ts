@@ -1,3 +1,7 @@
+import {
+    installationStatusLabels as statusLabels,
+    installationStatusTone as statusTone,
+} from '@/lib/installationStatus';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
@@ -16,7 +20,6 @@ import type {
     AppAction,
     AppInput,
     AppInstallation,
-    AppInstallationStatus,
     AppOption,
     AppRun,
     AppRunStatus,
@@ -65,28 +68,6 @@ export function useServerApps(props: Readonly<ServerAppsProps>) {
     const { formatDateTime } = useDateTime();
 
     // English keys, translated in the template.
-    const statusLabels: Record<AppInstallationStatus, string> = {
-        queued: 'Queued',
-        installing: 'Installing',
-        installed: 'Installed',
-        failed: 'Failed',
-        uninstalling: 'Uninstalling',
-        uninstall_failed: 'Uninstall failed',
-        upgrading: 'Upgrading',
-        upgrade_failed: 'Upgrade failed',
-        removed: 'Removed',
-    };
-    const statusTone: Record<AppInstallationStatus, StatusTone> = {
-        queued: 'neutral',
-        installing: 'progress',
-        installed: 'success',
-        failed: 'danger',
-        uninstalling: 'progress',
-        uninstall_failed: 'danger',
-        upgrading: 'progress',
-        upgrade_failed: 'danger',
-        removed: 'neutral',
-    };
     const runStatusLabels: Record<AppRunStatus, string> = {
         queued: 'Queued',
         running: 'Running',

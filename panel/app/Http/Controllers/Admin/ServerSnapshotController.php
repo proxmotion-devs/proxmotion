@@ -10,12 +10,11 @@ use App\Models\Server;
 use App\Models\Snapshot;
 use App\Models\User;
 use App\Provisioning\Exceptions\ProvisioningException;
-use App\Support\ScalarInput;
+use App\Rules\TypedHostname;
 use Closure;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 /**
  * A server's snapshots on its admin page (docs/adr/0051): the same actions
@@ -37,9 +36,7 @@ class ServerSnapshotController extends Controller
     {
         $this->ensureBelongs($server, $snapshot);
 
-        if (strcasecmp(ScalarInput::text($request, 'confirm_hostname'), $server->hostname) !== 0) {
-            throw ValidationException::withMessages(['confirm_hostname' => __('Type the hostname of the server to confirm.')]);
-        }
+        (new TypedHostname($server->hostname))->confirm($request);
 
         return $this->attempt(fn () => $this->snapshots->rollback($server, $snapshot, $admin, $request->ip()), 'Rolling back to the snapshot…');
     }

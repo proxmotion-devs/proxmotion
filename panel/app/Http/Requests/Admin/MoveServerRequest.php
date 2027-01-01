@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Concerns\TargetsServer;
 use App\Models\IpPool;
 use App\Models\Node;
 use App\Models\PlacementGroup;
-use App\Models\Server;
 use App\Provisioning\Moves\MoveTarget;
-use Closure;
+use App\Rules\TypedHostname;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -23,6 +23,8 @@ use Illuminate\Validation\Rule;
  */
 class MoveServerRequest extends FormRequest
 {
+    use TargetsServer;
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -37,11 +39,9 @@ class MoveServerRequest extends FormRequest
             'storage' => ['nullable', 'string', 'max:64'],
             'ipv4_pool' => ['nullable', 'string', 'exists:ip_pools,uuid'],
             'routed_confirmed' => ['boolean'],
-            'confirm_hostname' => [Rule::requiredIf(fn () => $this->leavesCluster()), 'nullable', 'string', function (string $attribute, mixed $value, Closure $fail) use ($server) {
-                if ($this->leavesCluster() && (! is_string($value) || strcasecmp(trim($value), $server->hostname) !== 0)) {
-                    $fail(__('Type the hostname of the server to confirm.'));
-                }
-            }],
+            'confirm_hostname' => $this->leavesCluster()
+                ? ['required', 'nullable', 'string', new TypedHostname($server->hostname)]
+                : ['nullable', 'string'],
         ];
     }
 
@@ -90,12 +90,5 @@ class MoveServerRequest extends FormRequest
         $uuid = $this->input('placement_group');
 
         return is_string($uuid) ? PlacementGroup::query()->inScope()->with('location')->where('uuid', $uuid)->first() : null;
-    }
-
-    private function targetServer(): Server
-    {
-        $server = $this->route('server');
-
-        return $server instanceof Server ? $server : abort(404);
     }
 }

@@ -121,7 +121,7 @@ final readonly class BulkProvisioning
 
             if ($location === null || $template === null
                 || ($resources === null && ($package === null
-                    || ! $package->network_models->contains($network) || ! $package->allowsOsTemplate($template)
+                    || ! $package->allowsNetworkModel($network) || ! $package->allowsOsTemplate($template)
                     || self::specHash($package) !== ($configuration['spec_hash'] ?? null)))) {
                 if ($this->updatePending($item, ['error' => self::CONFIGURATION_CHANGED]) > 0) {
                     app(OperationErrors::class)->serverOrderFailed($item, self::CONFIGURATION_CHANGED);

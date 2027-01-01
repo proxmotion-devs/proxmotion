@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api\V1;
 
 use App\Enums\IpVersion;
+use App\Http\Requests\Concerns\TargetsServer;
+use App\Http\Requests\Concerns\ValidatesResourceChange;
 use App\Models\Package;
 use App\Models\Server;
 use App\Provisioning\BackupSlots;
@@ -14,7 +16,6 @@ use App\Provisioning\ServerSpec;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 /**
  * POST /api/v1/servers/{id}/package: new resources for a server (upgrade or
@@ -25,6 +26,9 @@ use Illuminate\Validation\Validator;
  */
 class ChangeResourcesRequest extends FormRequest
 {
+    use TargetsServer;
+    use ValidatesResourceChange;
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -33,38 +37,13 @@ class ChangeResourcesRequest extends FormRequest
         return [
             'package' => ['nullable', 'string', Rule::exists('packages', 'uuid')->where('is_active', true)],
             'resources' => ['nullable', 'array'],
-            'resources.cpu_cores' => ['nullable', 'integer', 'between:1,512'],
-            'resources.memory_mib' => ['nullable', 'integer', 'between:128,4194304'],
-            'resources.disk_mib' => ['nullable', 'integer', 'between:1024,67108864'],
-            'resources.ipv4_count' => ['nullable', 'integer', 'between:0,64'],
-            'resources.ipv6_count' => ['nullable', 'integer', 'between:0,64'],
-            'resources.port_speed_mbps' => ['nullable', 'integer', 'between:1,400000'],
-            'resources.traffic_bytes' => ['nullable', 'integer', 'between:1,10000000000000000'],
+            ...$this->resourceRules(api: true),
             // Snapshots and backups a server may have (docs/adr/0051 §2).
             'resources.snapshot_slots' => ['nullable', 'integer', 'between:0,'.BackupSlots::MAX],
             'resources.backup_slots' => ['nullable', 'integer', 'between:0,'.BackupSlots::MAX],
             // Restart right away if CPU or memory changes wait for a restart.
             'reboot' => ['nullable', 'boolean'],
         ];
-    }
-
-    /**
-     * @return array<int, \Closure(Validator): void>
-     */
-    public function after(): array
-    {
-        return [function (Validator $validator) {
-            // A package that failed validation (an array, an unknown UUID) is never looked up.
-            if ($validator->errors()->isNotEmpty() || ! $this->filled('package')) {
-                return;
-            }
-
-            $package = $this->package();
-
-            if ($package !== null && ! $package->network_models->contains($this->targetServer()->network_model)) {
-                $validator->errors()->add('package', __('This package does not allow the network model of the server.'));
-            }
-        }];
     }
 
     public function toChange(): ResourceChange
@@ -115,13 +94,6 @@ class ChangeResourcesRequest extends FormRequest
         }
 
         return $this->filled('package') ? Package::query()->where('uuid', $this->string('package'))->first() : null;
-    }
-
-    private function targetServer(): Server
-    {
-        $server = $this->route('server');
-
-        return $server instanceof Server ? $server : abort(404);
     }
 
     private function addressCount(Server $server, IpVersion $version): int

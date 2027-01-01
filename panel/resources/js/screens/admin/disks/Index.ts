@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/vue3';
+import { visitFilteredIndex } from '@/lib/filterQuery';
 import { reactive } from 'vue';
 import { index } from '@/routes/admin/node-disks';
 import type { NodeDisk, Option, Paginated } from '@/types/admin';
@@ -40,21 +40,7 @@ export function useDisks(props: Readonly<Props>) {
         node: props.filters.node ?? '',
         search: props.filters.search ?? '',
     });
-    const apply = () =>
-        router.visit(
-            index({
-                query: Object.fromEntries(
-                    Object.entries(form)
-                        .map(([key, value]) => [key, value.trim()])
-                        .filter(
-                            ([key, value]) =>
-                                value !== '' &&
-                                !(key === 'state' && value === 'all'),
-                        ),
-                ),
-            }),
-            { preserveScroll: true, preserveState: true },
-        );
+    const apply = () => visitFilteredIndex(index, form);
 
     return {
         form,

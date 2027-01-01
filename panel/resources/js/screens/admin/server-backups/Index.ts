@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/vue3';
+import { visitFilteredIndex } from '@/lib/filterQuery';
 import { computed, reactive } from 'vue';
 import { backupMarks } from '@/lib/backupCondition';
 import {
@@ -77,21 +77,7 @@ export function useBackupOverview(props: Readonly<Props>) {
         storage: props.filters.storage ?? '',
         search: props.filters.search ?? '',
     });
-    const apply = () =>
-        router.visit(
-            index({
-                query: Object.fromEntries(
-                    Object.entries(form)
-                        .map(([key, value]) => [key, value.trim()])
-                        .filter(
-                            ([key, value]) =>
-                                value !== '' &&
-                                !(key === 'state' && value === 'all'),
-                        ),
-                ),
-            }),
-            { preserveScroll: true, preserveState: true },
-        );
+    const apply = () => visitFilteredIndex(index, form);
 
     return {
         rows: computed(() =>

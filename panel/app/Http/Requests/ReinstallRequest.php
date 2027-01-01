@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use App\Domain\Servers\ServerReinstaller;
+use App\Http\Requests\Concerns\TargetsServer;
 use App\Models\AppRecipe;
 use App\Models\OsTemplate;
-use App\Models\Server;
 use App\Rules\SshKeyLimit;
 use App\Rules\SshPublicKeys;
+use App\Rules\TypedHostname;
 use App\Support\Ssh\PublicKey;
-use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -23,6 +23,8 @@ use Illuminate\Validation\Rule;
  */
 class ReinstallRequest extends FormRequest
 {
+    use TargetsServer;
+
     /**
      * Checked before validation.
      */
@@ -41,11 +43,7 @@ class ReinstallRequest extends FormRequest
         return [
             'os_template' => ['required', 'string', Rule::in(app(ServerReinstaller::class)->eligibleTemplates($server)->pluck('uuid')->all())],
             'ssh_keys' => ['nullable', 'string', 'max:16384', new SshPublicKeys, new SshKeyLimit],
-            'confirm_hostname' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail) use ($server) {
-                if (! is_string($value) || strcasecmp(trim($value), $server->hostname) !== 0) {
-                    $fail(__('Type the hostname of the server to confirm.'));
-                }
-            }],
+            'confirm_hostname' => ['required', 'string', new TypedHostname($server->hostname)],
             // An app installed once the new system has booted (docs/adr/0016 §5); checked by the reinstaller.
             'app' => ['nullable', 'string', Rule::exists('app_recipes', 'slug')],
             'app_inputs' => ['nullable', 'array'],
@@ -76,12 +74,5 @@ class ReinstallRequest extends FormRequest
     public function sshKeys(): array
     {
         return PublicKey::parseMany($this->string('ssh_keys')->toString());
-    }
-
-    private function targetServer(): Server
-    {
-        $server = $this->route('server');
-
-        return $server instanceof Server ? $server : abort(404);
     }
 }

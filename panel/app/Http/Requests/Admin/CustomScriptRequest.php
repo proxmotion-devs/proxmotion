@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
-use App\Domain\Servers\GuestScripts;
 use App\Enums\GuestScriptEvent;
+use App\Http\Requests\Concerns\ValidatesGuestScript;
 use App\Models\CustomScript;
 use App\Models\OsTemplate;
-use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -19,6 +18,8 @@ use Illuminate\Validation\Rule;
  */
 class CustomScriptRequest extends FormRequest
 {
+    use ValidatesGuestScript;
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -40,24 +41,8 @@ class CustomScriptRequest extends FormRequest
             'events' => ['present', 'array'],
             'events.*' => ['distinct', Rule::enum(GuestScriptEvent::class)],
             // The first draft, only when creating.
-            'script' => $script instanceof CustomScript ? ['prohibited'] : [
-                'required',
-                'string',
-                function (string $attribute, mixed $value, Closure $fail) {
-                    if (is_string($value) && strlen($this->script()) > GuestScripts::MAX_SCRIPT_BYTES) {
-                        $fail(__('The script may be at most :max bytes.', ['max' => GuestScripts::MAX_SCRIPT_BYTES]));
-                    }
-                },
-            ],
+            'script' => $script instanceof CustomScript ? ['prohibited'] : $this->scriptRules(),
         ];
-    }
-
-    /**
-     * The script with Unix line endings; PowerShell reads those as well.
-     */
-    public function script(): string
-    {
-        return str_replace("\r\n", "\n", $this->string('script')->value());
     }
 
     /**

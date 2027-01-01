@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
-use App\Models\Server;
-use Closure;
+use App\Http\Requests\Concerns\TargetsServer;
+use App\Rules\TypedHostname;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -15,6 +15,8 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class RebuildRequest extends FormRequest
 {
+    use TargetsServer;
+
     /**
      * Checked before validation.
      */
@@ -31,18 +33,7 @@ class RebuildRequest extends FormRequest
         $server = $this->targetServer();
 
         return [
-            'confirm_hostname' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail) use ($server) {
-                if (! is_string($value) || strcasecmp(trim($value), $server->hostname) !== 0) {
-                    $fail(__('Type the hostname of the server to confirm.'));
-                }
-            }],
+            'confirm_hostname' => ['required', 'string', new TypedHostname($server->hostname)],
         ];
-    }
-
-    private function targetServer(): Server
-    {
-        $server = $this->route('server');
-
-        return $server instanceof Server ? $server : abort(404);
     }
 }

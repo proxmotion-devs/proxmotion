@@ -205,17 +205,20 @@ export type StorageServer = {
     disk_bytes: number;
 };
 
+export type StorageTotals = {
+    storages: number;
+    total_bytes: number;
+    used_bytes: number;
+    free_bytes: number;
+    servers: number;
+    allocated_bytes: number;
+    disks: number;
+    disk_bytes: number;
+};
+
 /** Overview::storage(): the space of the storages shown. */
 export type StorageOverview = {
-    totals: {
-        storages: number;
-        total_bytes: number;
-        used_bytes: number;
-        free_bytes: number;
-        servers: number;
-        allocated_bytes: number;
-        disks: number;
-        disk_bytes: number;
+    totals: StorageTotals & {
         disk_health: StorageHealth;
         hottest_celsius: number | null;
     };

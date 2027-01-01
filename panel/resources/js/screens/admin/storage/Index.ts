@@ -1,3 +1,4 @@
+import type { StorageTotals } from '@/types/dashboard';
 import { router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
@@ -50,16 +51,7 @@ export type StorageTrouble = {
 };
 
 export type Props = {
-    totals: {
-        storages: number;
-        total_bytes: number;
-        used_bytes: number;
-        free_bytes: number;
-        servers: number;
-        allocated_bytes: number;
-        disks: number;
-        disk_bytes: number;
-    };
+    totals: StorageTotals;
     storages: StorageRow[];
     troubles: StorageTrouble[];
     trouble_count: number;

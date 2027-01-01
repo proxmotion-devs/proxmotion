@@ -1,3 +1,4 @@
+import { visitFilteredIndex } from '@/lib/filterQuery';
 import { router } from '@inertiajs/vue3';
 import { computed, reactive } from 'vue';
 import { percentage } from '@/lib/format';
@@ -80,21 +81,7 @@ export function useNetworkStorages(props: Readonly<Props>) {
         cluster: props.filters.cluster ?? '',
         search: props.filters.search ?? '',
     });
-    const apply = () =>
-        router.visit(
-            index({
-                query: Object.fromEntries(
-                    Object.entries(form)
-                        .map(([key, value]) => [key, value.trim()])
-                        .filter(
-                            ([key, value]) =>
-                                value !== '' &&
-                                !(key === 'state' && value === 'all'),
-                        ),
-                ),
-            }),
-            { preserveScroll: true, preserveState: true },
-        );
+    const apply = () => visitFilteredIndex(index, form);
 
     const rows = computed(() =>
         props.storages.data.map((storage) => ({

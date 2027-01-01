@@ -1,3 +1,4 @@
+import { translateKey } from '@/test/translateKey';
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import DriftList from '@/components/admin/DriftList.vue';
@@ -32,12 +33,7 @@ const mountList = (props: Record<string, unknown>) =>
         props: { drifts: [drift()], ...props },
         global: {
             mocks: {
-                $t: (key: string, replace?: Record<string, string>) =>
-                    Object.entries(replace ?? {}).reduce(
-                        (text, [name, value]) =>
-                            text.replace(`:${name}`, value),
-                        key,
-                    ),
+                $t: translateKey,
             },
         },
     });
