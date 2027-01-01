@@ -10,6 +10,8 @@ use App\Domain\Settings\PanelSettings;
 use App\Support\Time\ClockedGoogle2FA;
 use App\Support\Time\InternetClock;
 use Carbon\CarbonImmutable;
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -17,6 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\PendingCommand;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
@@ -61,10 +64,17 @@ class InternetClockTest extends TestCase
         });
     }
 
+    private function measure(): void
+    {
+        $command = $this->artisan('clock:measure');
+        $this->assertInstanceOf(PendingCommand::class, $command);
+        $command->assertSuccessful();
+    }
+
     public function test_now_follows_the_internet_when_two_sources_agree(): void
     {
         $this->internet(['a.example.com' => -41, 'b.example.com' => -41]);
-        $this->artisan('clock:measure')->assertSuccessful();
+        $this->measure();
         InternetClock::install();
 
         foreach ([now(), Carbon::now(), CarbonImmutable::now('Europe/Istanbul'), Carbon::parse('now')] as $now) {
@@ -81,7 +91,7 @@ class InternetClockTest extends TestCase
     public function test_a_source_that_lies_is_outvoted(): void
     {
         $this->internet(['a.example.com' => 86400, 'b.example.com' => 60, 'c.example.com' => 60]);
-        $this->artisan('clock:measure')->assertSuccessful();
+        $this->measure();
 
         $this->assertEqualsWithDelta(60_000, InternetClock::offsetMs(), 1500);
     }
@@ -90,7 +100,7 @@ class InternetClockTest extends TestCase
     {
         $this->internet(['a.example.com' => 86400, 'b.example.com' => 60]);
         $this->assertTrue(MeasureClock::due());
-        $this->artisan('clock:measure')->assertSuccessful();
+        $this->measure();
 
         $this->assertSame(0, InternetClock::offsetMs());
         $this->assertSame('unknown', app(PanelHealthSource::class)->clock()[0]->status);
@@ -112,6 +122,32 @@ class InternetClockTest extends TestCase
 
         $this->assertSame(0, InternetClock::offsetMs());
         $this->assertSame('ok', app(PanelHealthSource::class)->clock()[0]->status);
+    }
+
+    public function test_a_measurement_published_during_the_read_applies_on_the_first_call(): void
+    {
+        $file = InternetClock::file();
+        $app = $this->createStub(Application::class);
+        // Publish while the reader resolves the path, after its cache check.
+        $app->method('storagePath')->willReturnCallback(static function () use ($file): string {
+            file_put_contents($file, json_encode([
+                'offset_ms' => 41_000,
+                'wall_ms' => InternetClock::wallMs(),
+                'steady_ms' => hrtime(true) / 1_000_000,
+            ], JSON_THROW_ON_ERROR));
+
+            return $file;
+        });
+        $previous = Container::getInstance();
+        try {
+            Container::setInstance($app);
+            $offset = InternetClock::offsetMs();
+        } finally {
+            Container::setInstance($previous);
+        }
+
+        $this->assertSame(41_000, $offset);
+        $this->assertSame($offset, InternetClock::offsetMs());
     }
 
     public function test_the_correction_ends_when_somebody_sets_the_clock(): void
@@ -157,7 +193,7 @@ class InternetClockTest extends TestCase
         PanelSettings::save(['internet_time' => false]);
 
         $this->assertTrue(MeasureClock::due());
-        $this->artisan('clock:measure')->assertSuccessful();
+        $this->measure();
         $this->assertSame(0, InternetClock::offsetMs());
         $this->assertFalse(MeasureClock::due());
     }
