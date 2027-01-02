@@ -9,6 +9,7 @@ import ManagedUpgrade from '@/components/admin/ManagedUpgrade.vue';
 import NativeSelect from '@/components/admin/NativeSelect.vue';
 import Notice from '@/components/admin/Notice.vue';
 import UpdateHistory from '@/components/admin/UpdateHistory.vue';
+import UpdateChecks from '@/components/admin/UpdateChecks.vue';
 import UpdateNotes from '@/components/admin/UpdateNotes.vue';
 import UpdateSecurity from '@/components/admin/UpdateSecurity.vue';
 import UpgradeCommands from '@/components/admin/UpgradeCommands.vue';
@@ -278,6 +279,15 @@ function selectTab(value: string) {
             }}
         </Notice>
 
+        <UpdateChecks
+            :preflight="preflight"
+            :preflight-tones="preflightTones"
+            :can="can"
+            :expanded="
+                updateState !== 'blocked' &&
+                !!preflight?.some((item) => item.status !== 'ok')
+            "
+        />
         <div class="min-w-0 border-b">
             <AdminTabs
                 label="Updates"
@@ -302,9 +312,6 @@ function selectTab(value: string) {
                 :selected="selected"
                 :labels="labels"
                 :release-notes="releaseNotes"
-                :preflight="preflight"
-                :preflight-tones="preflightTones"
-                :can="can"
             />
             <template v-else-if="tab === 'security'"
                 ><div class="flex flex-wrap items-center gap-2">
@@ -428,13 +435,23 @@ function selectTab(value: string) {
                 >
                     {{ $t('No matching notices') }}
                 </p>
-                <section
+
+                <UpdateSecurity
+                    :vulnerabilities="vulnerabilities"
+                    :findings="findings"
+                    :vulnerability-status="vulnerabilityStatus"
+                    :host-software="hostSoftware"
+                    @review="reviewFix"
+                />
+                <details
+                    :open="filtering"
+                    data-test="product-catalog"
                     v-if="groups.length"
                     class="min-w-0 rounded-xl border p-4 text-sm"
                 >
-                    <h2 class="text-base font-semibold">
+                    <summary class="cursor-pointer text-base font-semibold">
                         {{ $t('Product bulletins') }}
-                    </h2>
+                    </summary>
                     <p class="mt-1 mb-3 text-muted-foreground">
                         {{
                             $t(
@@ -452,7 +469,8 @@ function selectTab(value: string) {
                         <summary class="cursor-pointer py-1 font-semibold">
                             {{ group.name }}
                             <span class="ms-2 font-normal text-muted-foreground"
-                                >{{ group.entries.length }} ·
+                                >{{ group.entries.length }}
+                                {{ $t('Components') }} ·
                                 {{ group.count ?? '—' }} CVE</span
                             >
                         </summary>
@@ -570,14 +588,7 @@ function selectTab(value: string) {
                             </div>
                         </details>
                     </details>
-                </section>
-                <UpdateSecurity
-                    :vulnerabilities="vulnerabilities"
-                    :findings="findings"
-                    :vulnerability-status="vulnerabilityStatus"
-                    :host-software="hostSoftware"
-                    @review="reviewFix"
-                /> </template
+                </details> </template
             ><UpdateHistory
                 v-else
                 :upgrades="upgrades"

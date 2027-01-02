@@ -3304,3 +3304,44 @@ modules (§§4–5) stay outside the scope. The Windows checks passed on Server 
   write test. Existing DNS assignments were left intact.
 - Cloudflare frontend formatting, lint, Vue types, 10 networking tests and
   all Default, Compass and Harbor builds passed on the corrected tree.
+
+### Lab verification after #563 and #564
+
+- Both PRs passed all 17 GitHub checks and were squash-merged.
+  The lab was fast-forwarded to 4e38d865. All three built themes verified.
+  All eight containers were running; /login and /up returned HTTP 200.
+- The installed SDK command scaffolded and validated a temporary module,
+  ran its GET route, accepted a valid typed POST (exit 0) and rejected an
+  incorrectly typed POST (exit 1). No live module store or inventory was
+  used by these offline requests.
+- The lab driver factory resolved CloudflareDnsDriver and publishes() was
+  true. There was one existing DNS provider and no configured Cloudflare
+  provider. Live Cloudflare PTR changes remain unverified pending an
+  authorized reverse zone and token.
+- U2 continuation: over a six-hour window before deployment, all three
+  monitored servers recorded 72 samples each. Maximum interval was 303
+  seconds in each series, with no recurrence of the earlier 510-second
+  gap. All 24 product catalog caches reported successful refreshes.
+  The deployed security report showed zero panel component findings and
+  one host finding (the previously mitigated Redis advisory).
+
+## 2027-01-02 · Scoped module events, notices and monitoring presentation
+
+- Issue #546 SDK completion: a declared completed-task capability returns
+  only bounded, scoped task facts. Tests covered allowed and denied
+  server events, no task input disclosure, notice rate limiting, denied
+  arbitrary notice codes and revocation. 35 focused tests passed with
+  564 assertions. Full PHP checks passed with 3,038 tests, 28,746
+  assertions and 23 skipped. The SDK guide and ADR 0115 document
+  equivalent safe mechanisms and excluded native access.
+- Updates: preflight review appears above the tabs and expands on
+  outstanding checks when the managed upgrade card does not already
+  show the blockers. Installed host advisories precede inventory and
+  the public CVE catalog is collapsed until opened or filtered.
+  Energy: compact daily bars expose date, kWh and missing samples
+  without spreading sparse days over the full width. Both layouts pass
+  the 20 focused page tests. All 160 frontend test files passed (793
+  tests, 2 skipped), lint and types passed, and all three theme builds
+  passed.
+- The independent presentation branch also passed composer ci:agent
+  (3,037 PHP tests, 28,733 assertions, 23 skipped).

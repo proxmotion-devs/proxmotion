@@ -1,4 +1,7 @@
 {
+    "Panel component vulnerabilities": "Panel bileşenlerindeki güvenlik açıkları",
+    "Installed software and support": "Kurulu yazılımlar ve destek durumu",
+    "Components": "Bileşen",
     "The reverse zone must already exist in Cloudflare. Use a scoped token with Zone DNS Edit and Zone Read.": "Ters DNS bölgesi Cloudflare üzerinde hazır olmalıdır. Zone DNS Edit ve Zone Read izinli kapsamlı bir belirteç kullanın.",
     "TTL (seconds)": "TTL (saniye)",
     "TTL must be 1 or at least 60 seconds.": "TTL 1 veya en az 60 saniye olmalıdır.",

@@ -277,6 +277,42 @@ function step(event: KeyboardEvent) {
             </details>
         </section>
 
+        <details
+            data-test="update-preflight"
+            :open="
+                updateState !== 'blocked' &&
+                !!preflight?.some((item) => item.status !== 'ok')
+            "
+        >
+            <summary class="cursor-pointer">
+                {{ $t('All checks before the upgrade') }}
+            </summary>
+            <Deferred data="preflight">
+                <template #fallback>
+                    <p>{{ $t('Checking…') }}</p>
+                </template>
+                <dl>
+                    <template v-for="item in preflight" :key="item.key">
+                        <dt :data-test="'preflight-' + item.key">
+                            {{ $t(item.label) }} ·
+                            {{ $t(statusLabels[item.status]) }}
+                        </dt>
+                        <dd>
+                            {{ $t(item.message, item.replace) }}
+                            <Link
+                                v-if="
+                                    item.key === 'backup' &&
+                                    item.status !== 'ok' &&
+                                    can?.backup
+                                "
+                                :href="screenLinks.panelBackups()"
+                                >{{ $t('Open panel backups') }}</Link
+                            >
+                        </dd>
+                    </template>
+                </dl>
+            </Deferred>
+        </details>
         <div
             role="tablist"
             :aria-label="$t('Updates')"
@@ -328,36 +364,6 @@ function step(event: KeyboardEvent) {
                     class="underline"
                     >{{ $t('Full release notes') }}</a
                 >
-            </details>
-            <details data-test="update-preflight">
-                <summary class="cursor-pointer">
-                    {{ $t('All checks before the upgrade') }}
-                </summary>
-                <Deferred data="preflight">
-                    <template #fallback>
-                        <p>{{ $t('Checking…') }}</p>
-                    </template>
-                    <dl>
-                        <template v-for="item in preflight" :key="item.key">
-                            <dt :data-test="'preflight-' + item.key">
-                                {{ $t(item.label) }} ·
-                                {{ $t(statusLabels[item.status]) }}
-                            </dt>
-                            <dd>
-                                {{ $t(item.message, item.replace) }}
-                                <Link
-                                    v-if="
-                                        item.key === 'backup' &&
-                                        item.status !== 'ok' &&
-                                        can?.backup
-                                    "
-                                    :href="screenLinks.panelBackups()"
-                                    >{{ $t('Open panel backups') }}</Link
-                                >
-                            </dd>
-                        </template>
-                    </dl>
-                </Deferred>
             </details>
         </div>
         <div
@@ -482,13 +488,116 @@ function step(event: KeyboardEvent) {
             >
                 {{ $t('No matching notices') }}
             </p>
+
+            <section v-if="hostSoftware">
+                <h2>{{ $t('Host software and security notices') }}</h2>
+                <p v-if="hostSoftware.status">{{ $t(hostSoftware.status) }}</p>
+                <p v-for="row in hostSoftware.findings" :key="row.id">
+                    {{ $t(row.label) }} · {{ $t(row.appliesLabel) }} ·
+                    <a :href="row.url" rel="noopener noreferrer">{{
+                        row.cve ?? row.id
+                    }}</a>
+                    · {{ row.name }} · {{ row.summary }}
+                    <template v-if="row.fixed">
+                        · {{ $t('Fixed in :version', { version: row.fixed })
+                        }}<span v-if="row.fixedOn">
+                            · {{ $t('Release date') }} {{ row.fixedOn }}</span
+                        >
+                    </template>
+                </p>
+                <p
+                    v-for="row in hostSoftware.software"
+                    :key="row.product + row.version"
+                >
+                    {{ row.name }} {{ row.version ?? $t('Unknown') }} ·
+                    {{ $t(row.support.label) }} {{ row.support.ends }} ·
+                    <a :href="row.guidance" rel="noopener noreferrer">{{
+                        $t('Guidance')
+                    }}</a>
+                </p>
+                <p v-for="row in hostSoftware.offered" :key="row.name">
+                    {{ row.name }} · {{ $t(row.support.label) }}
+                    {{ row.support.ends }}
+                </p>
+            </section>
             <section
+                v-if="vulnerabilities"
+                class="min-w-0 space-y-3 rounded-xl border p-4 text-sm wrap-anywhere"
+                data-test="vulnerabilities"
+            >
+                <div
+                    class="flex flex-wrap items-baseline justify-between gap-2"
+                >
+                    <h2 class="text-base font-semibold">
+                        {{ $t('Panel component vulnerabilities') }}
+                    </h2>
+                    <p
+                        v-if="vulnerabilities.checked"
+                        class="text-muted-foreground"
+                    >
+                        {{ $t('Last successful check') }} ·
+                        {{ date(vulnerabilities.checked) }}
+                    </p>
+                </div>
+                <p v-if="vulnerabilityStatus" role="status">
+                    {{ $t(vulnerabilityStatus) }}
+                </p>
+                <article
+                    v-for="row in findings"
+                    :key="row.id"
+                    class="grid min-w-0 gap-2 border-t pt-3 md:grid-cols-[1fr_auto]"
+                >
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <StatusBadge :tone="row.tone" :label="row.label" />
+                            <a
+                                :href="row.url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="underline"
+                                >{{ row.cve ?? row.id }}</a
+                            >
+                            <span
+                                v-if="row.published"
+                                class="text-muted-foreground"
+                                >{{ row.published }}</span
+                            >
+                        </div>
+                        <p
+                            v-for="pkg in row.packages"
+                            :key="pkg.ecosystem + pkg.name + pkg.version"
+                            class="font-mono"
+                        >
+                            {{ pkg.name }} {{ pkg.version }} ·
+                            {{ pkg.ecosystem }}
+                        </p>
+                        <p>{{ row.summary }}</p>
+                    </div>
+                    <button
+                        v-if="row.fixed"
+                        type="button"
+                        class="self-center justify-self-start rounded-md border px-3 py-2 text-left font-medium hover:bg-muted"
+                        data-test="review-fix"
+                        @click="reviewFix(row.fixed)"
+                    >
+                        {{ $t('Fixed in :version', { version: row.fixed }) }} ·
+                        {{ $t('Review upgrade') }}
+                    </button>
+                    <p v-else class="text-muted-foreground">
+                        {{ $t('No fixed release known yet.') }}
+                    </p>
+                </article>
+            </section>
+
+            <details
+                :open="filtering"
+                data-test="product-catalog"
                 v-if="groups.length"
                 class="min-w-0 rounded-xl border p-4 text-sm"
             >
-                <h2 class="text-base font-semibold">
+                <summary class="text-base font-semibold">
                     {{ $t('Product bulletins') }}
-                </h2>
+                </summary>
                 <p class="mt-1 mb-3 text-muted-foreground">
                     {{
                         $t(
@@ -506,7 +615,7 @@ function step(event: KeyboardEvent) {
                     <summary class="cursor-pointer py-1 font-semibold">
                         {{ group.name }}
                         <span class="ms-2 font-normal text-muted-foreground"
-                            >{{ group.entries.length }} ·
+                            >{{ group.entries.length }} {{ $t('Components') }} ·
                             {{ group.count ?? '—' }} CVE</span
                         >
                     </summary>
@@ -620,106 +729,7 @@ function step(event: KeyboardEvent) {
                         </div>
                     </details>
                 </details>
-            </section>
-            <section
-                v-if="vulnerabilities"
-                class="min-w-0 space-y-3 rounded-xl border p-4 text-sm wrap-anywhere"
-                data-test="vulnerabilities"
-            >
-                <div
-                    class="flex flex-wrap items-baseline justify-between gap-2"
-                >
-                    <h2 class="text-base font-semibold">
-                        {{ $t('Known vulnerabilities') }}
-                    </h2>
-                    <p
-                        v-if="vulnerabilities.checked"
-                        class="text-muted-foreground"
-                    >
-                        {{ $t('Last successful check') }} ·
-                        {{ date(vulnerabilities.checked) }}
-                    </p>
-                </div>
-                <p v-if="vulnerabilityStatus" role="status">
-                    {{ $t(vulnerabilityStatus) }}
-                </p>
-                <article
-                    v-for="row in findings"
-                    :key="row.id"
-                    class="grid min-w-0 gap-2 border-t pt-3 md:grid-cols-[1fr_auto]"
-                >
-                    <div class="min-w-0 space-y-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <StatusBadge :tone="row.tone" :label="row.label" />
-                            <a
-                                :href="row.url"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="underline"
-                                >{{ row.cve ?? row.id }}</a
-                            >
-                            <span
-                                v-if="row.published"
-                                class="text-muted-foreground"
-                                >{{ row.published }}</span
-                            >
-                        </div>
-                        <p
-                            v-for="pkg in row.packages"
-                            :key="pkg.ecosystem + pkg.name + pkg.version"
-                            class="font-mono"
-                        >
-                            {{ pkg.name }} {{ pkg.version }} ·
-                            {{ pkg.ecosystem }}
-                        </p>
-                        <p>{{ row.summary }}</p>
-                    </div>
-                    <button
-                        v-if="row.fixed"
-                        type="button"
-                        class="self-center justify-self-start rounded-md border px-3 py-2 text-left font-medium hover:bg-muted"
-                        data-test="review-fix"
-                        @click="reviewFix(row.fixed)"
-                    >
-                        {{ $t('Fixed in :version', { version: row.fixed }) }} ·
-                        {{ $t('Review upgrade') }}
-                    </button>
-                    <p v-else class="text-muted-foreground">
-                        {{ $t('No fixed release known yet.') }}
-                    </p>
-                </article>
-            </section>
-            <section v-if="hostSoftware">
-                <h2>{{ $t('Host software and security notices') }}</h2>
-                <p v-if="hostSoftware.status">{{ $t(hostSoftware.status) }}</p>
-                <p
-                    v-for="row in hostSoftware.software"
-                    :key="row.product + row.version"
-                >
-                    {{ row.name }} {{ row.version ?? $t('Unknown') }} ·
-                    {{ $t(row.support.label) }} {{ row.support.ends }} ·
-                    <a :href="row.guidance" rel="noopener noreferrer">{{
-                        $t('Guidance')
-                    }}</a>
-                </p>
-                <p v-for="row in hostSoftware.findings" :key="row.id">
-                    {{ $t(row.label) }} · {{ $t(row.appliesLabel) }} ·
-                    <a :href="row.url" rel="noopener noreferrer">{{
-                        row.cve ?? row.id
-                    }}</a>
-                    · {{ row.name }} · {{ row.summary }}
-                    <template v-if="row.fixed">
-                        · {{ $t('Fixed in :version', { version: row.fixed })
-                        }}<span v-if="row.fixedOn">
-                            · {{ $t('Release date') }} {{ row.fixedOn }}</span
-                        >
-                    </template>
-                </p>
-                <p v-for="row in hostSoftware.offered" :key="row.name">
-                    {{ row.name }} · {{ $t(row.support.label) }}
-                    {{ row.support.ends }}
-                </p>
-            </section>
+            </details>
         </div>
         <div
             v-else

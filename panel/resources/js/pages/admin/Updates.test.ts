@@ -254,6 +254,14 @@ it.each([Updates, CompassUpdates])(
         reload.mock.lastCall![0].onFinish();
         await view.vm.$nextTick();
         expect(view.text()).toContain('New results loaded.');
+        const catalog = view.get('[data-test="product-catalog"]');
+        expect(catalog.attributes('open')).toBeUndefined();
+        expect(
+            view
+                .get('[data-test="vulnerabilities"]')
+                .element.compareDocumentPosition(catalog.element) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
         const search = view.get('[data-test="security-search"]');
         await search.setValue('CVE-2026-12345');
         expect(view.text()).toContain('Example notice');
@@ -428,7 +436,7 @@ it('keeps the card visible with advanced controls folded away', async () => {
     view.unmount();
 });
 
-it('shows only blockers on the card and all checks in notes', async () => {
+it('shows blockers on the card and all checks above the tabs', async () => {
     const view = pageWith({
         preflight: [
             ...ready.preflight!.slice(0, 1),
