@@ -34,12 +34,6 @@ final class ExtensionProcess
     /** The extensions of PHP that are always built in and touch nothing outside the process. */
     private const array WHOLE = ['Core', 'json', 'pcre', 'date', 'hash', 'random', 'SPL'];
 
-    /** Filesystem classes inside SPL/standard that extensions have no need for. */
-    private const array DENIED_CLASSES = [
-        'Directory', 'DirectoryIterator', 'FilesystemIterator', 'GlobIterator',
-        'RecursiveDirectoryIterator', 'SplFileInfo', 'SplFileObject', 'SplTempFileObject',
-    ];
-
     /** What an extension may use of PHP's standard functions. Everything else does not exist there. */
     private const string FUNCTIONS = 'krsort ksort count sizeof natsort natcasesort asort arsort sort rsort usort uasort uksort end prev next reset current key min max '
         .'array_walk array_walk_recursive in_array array_search compact array_fill array_fill_keys range array_pop array_shift array_unshift array_push array_splice array_slice '
@@ -287,14 +281,14 @@ final class ExtensionProcess
     }
 
     /**
-     * Every function and built-in class this PHP has without php.ini outside WHOLE (plus
-     * filesystem classes in SPL/standard): a new PHP brings nothing in unseen.
+     * Every function and built-in class this PHP has without php.ini outside WHOLE:
+     * a new PHP brings nothing in unseen.
      *
      * @return array{functions: string, classes: string}
      */
     private static function restrictions(string $php): array
     {
-        $binary = [$php, PHP_VERSION, filemtime($php), filesize($php), self::WHOLE, self::FUNCTIONS, self::DENIED_CLASSES];
+        $binary = [$php, PHP_VERSION, filemtime($php), filesize($php), self::WHOLE, self::FUNCTIONS];
         $key = 'extension-restrictions:'.hash('sha256', json_encode($binary, JSON_THROW_ON_ERROR));
 
         return Cache::remember($key, 86400, fn (): array => self::inspectPhp($php));
@@ -317,7 +311,7 @@ final class ExtensionProcess
 
         return [
             'functions' => implode(',', array_diff($decoded['functions'], explode(' ', self::FUNCTIONS))),
-            'classes' => implode(',', array_values(array_unique([...$decoded['classes'], ...self::DENIED_CLASSES]))),
+            'classes' => implode(',', array_values(array_unique($decoded['classes']))),
         ];
     }
 }
