@@ -148,22 +148,38 @@ const { formatDateTime, formatPercent } = useFormatters();
             >
                 {{ bars[0].text }}
             </p>
-            <div v-else class="max-h-64 overflow-auto">
+            <div
+                v-else
+                class="max-h-96 space-y-3 overflow-y-auto pr-2"
+                data-test="daily-chart"
+            >
                 <div
                     v-for="bar in bars"
                     :key="bar.date"
-                    class="flex items-center gap-3"
+                    class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[7rem_minmax(0,1fr)_8rem]"
                 >
-                    <span class="w-52 shrink-0 tabular-nums">{{
-                        bar.text
+                    <span class="text-xs text-muted-foreground tabular-nums">{{
+                        bar.date
                     }}</span>
-                    <meter
-                        v-if="bar.kwh !== null"
-                        :value="bar.height"
-                        max="100"
+                    <div
+                        class="col-span-2 row-start-2 h-3 overflow-hidden rounded bg-muted sm:col-span-1 sm:row-start-auto"
+                        role="img"
                         :aria-label="bar.text"
-                        class="flex-1"
-                    />
+                    >
+                        <div
+                            v-if="bar.kwh !== null"
+                            class="h-full rounded bg-primary/80"
+                            :style="{ width: bar.height + '%' }"
+                        />
+                    </div>
+                    <span
+                        class="col-start-2 row-start-1 text-right text-sm tabular-nums sm:col-start-auto sm:row-start-auto"
+                        >{{
+                            bar.kwh === null
+                                ? $t('No data')
+                                : decimal(bar.kwh) + ' kWh'
+                        }}</span
+                    >
                 </div>
             </div>
         </figure>
