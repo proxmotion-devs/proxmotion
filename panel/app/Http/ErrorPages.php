@@ -123,17 +123,17 @@ final class ErrorPages
         $referer = $request->headers->get('referer');
         $home = url('/');
 
-        if (! is_string($referer) || $referer === '') {
+        if (! is_string($referer) || $referer === '' || str_contains($referer, '\\')) {
             return $home;
         }
 
-        if (str_starts_with($referer, '/') && ! str_starts_with($referer, '//') && ! str_contains($referer, '\\')) {
+        if (str_starts_with($referer, '/') && ! str_starts_with($referer, '//')) {
             return $referer;
         }
 
         $parts = parse_url($referer);
 
-        if ($parts === false || ! isset($parts['scheme'], $parts['host'])) {
+        if ($parts === false || ! isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
             return $home;
         }
 

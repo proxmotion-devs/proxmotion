@@ -17,6 +17,8 @@ class OsIconController extends Controller
 {
     public function __invoke(string $file): StreamedResponse
     {
+        abort_unless(preg_match('/\A'.OsIcons::FILE_PATTERN.'\z/', $file) === 1, 404);
+
         $path = OsIcons::DIRECTORY.'/'.$file;
 
         abort_unless(Storage::disk('local')->exists($path), 404);

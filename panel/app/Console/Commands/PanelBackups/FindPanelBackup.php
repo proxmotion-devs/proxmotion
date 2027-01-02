@@ -36,7 +36,7 @@ class FindPanelBackup extends Command
         $migrations = $version === '' ? null : $backups->min(fn (PanelBackup $backup): int => $backup->summary['migrations'] ?? 0);
         $backup = $backups->first(fn (PanelBackup $backup): bool => $migrations === null || ($backup->summary['migrations'] ?? 0) === $migrations);
 
-        if ($backup === null) {
+        if ($backup === null || ! PanelBackup::isValidFile($backup->file)) {
             return self::FAILURE;
         }
 

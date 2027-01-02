@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Migration;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Networking\ProtectedAddresses;
 use App\Enums\NetworkModel;
 use App\Enums\OsPlatform;
@@ -60,12 +61,17 @@ final readonly class AdoptServer
     {
         // Servers moving into the cluster hold their VMID (docs/adr/0037 §6).
         $managed = [...Server::query()->occupying()->where('cluster_id', $cluster->id)->pluck('vmid')->all(), ...ServerMove::heldVmids($cluster), ...TemplateCopy::heldVmids($cluster)];
+        $scope = AccessScope::current();
+        $allowedNodes = $scope->unrestricted
+            ? null
+            : Node::query()->inScope($scope)->where('cluster_id', $cluster->id)->pluck('name')->all();
 
         return array_values(array_filter(
             $this->clients->forCluster($cluster)->cluster()->guests(),
             fn (VmResource $vm) => ! $vm->template && $vm->type === 'qemu' && ! in_array($vm->vmid, $managed, true)
                 // guests() filters by the pool already; kept for clients built without it.
-                && ($cluster->resource_pool === null || $vm->pool === $cluster->resource_pool),
+                && ($cluster->resource_pool === null || $vm->pool === $cluster->resource_pool)
+                && ($allowedNodes === null || in_array($vm->node, $allowedNodes, true)),
         ));
     }
 
@@ -85,7 +91,7 @@ final readonly class AdoptServer
         $vm = collect($this->candidates($cluster))->firstWhere('vmid', $vmid)
             ?? throw new ProvisioningException('VM :vmid was not found, is already managed, or is not in the resource pool.', ['vmid' => (string) $vmid]);
 
-        $node = Node::query()->where('cluster_id', $cluster->id)->where('name', $vm->node)->first()
+        $node = Node::query()->inScope()->where('cluster_id', $cluster->id)->where('name', $vm->node)->first()
             ?? throw new ProvisioningException('The node of this VM has not been synced yet. Sync the cluster first.');
 
         // /cluster/resources does not always know the disk size; the config does (read only).

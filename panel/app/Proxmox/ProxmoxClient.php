@@ -245,9 +245,10 @@ class ProxmoxClient
             ->baseUrl($this->connection->baseUrl($host))
             ->withHeaders(['Authorization' => $this->connection->authorizationHeader()])
             ->acceptJson()
+            ->withoutRedirecting()
             ->connectTimeout(5)
             ->timeout($timeout ?? $this->connection->timeoutSeconds)
-            ->withOptions(['verify' => $this->connection->verifyTls]);
+            ->withOptions(['proxy' => '', 'verify' => $this->connection->verifyTls]);
 
         $path = '/'.ltrim($path, '/');
 

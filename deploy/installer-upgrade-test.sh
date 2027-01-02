@@ -622,7 +622,7 @@ assert_file "$suite/up_attempts" 4
     artisan() {
         printf '%s\n' "$2 ${3:-}" >> "$suite/rollback"
         case "$2" in
-            panel-backups:find) printf 'backup-uuid\n' ;;
+            panel-backups:find) printf 'backup-uuid.pmxbackup\n' ;;
             up) rm -f "$framework/down" ;;
             down) touch "$framework/down" ;;
         esac
@@ -631,17 +631,31 @@ assert_file "$suite/up_attempts" 4
         printf 'panel-backups:restore %s %s\n' "${1##*/}" "$2" >> "$suite/rollback"
         [ "${restore_result:-success}" = success ]
     }
+    # An older MariaDB client must be detected before a SQL restore can drop the database.
+    (
+        release_restores_backups() { return 1; }
+        native_dump_of() { printf '%s\n' "$suite/native.sql"; }
+        valid_native_dump() { :; }
+        mariadb() {
+            printf '%s\n' "$*" >> "$suite/rollback-client"
+            printf "  --version  Show version\\n"
+        }
+        expect_failure 'MariaDB client does not support sandbox restores' rollback_native
+        assert_file "$suite/rollback-client" '--no-defaults --help'
+        [ "$(readlink "$PREFIX/current")" = "$PREFIX/releases/0.1.9" ] || fail "Unsupported client switched release"
+        [ ! -e "$framework/down" ] || fail "Unsupported client entered maintenance"
+    )
     restore_result=failure expect_failure 'rerun sudo proxmotion rollback --to 0.1.8' rollback_native
-    assert_file "$PREFIX/rollback.pending" '0.1.9 0.1.8 backup-uuid'
+    assert_file "$PREFIX/rollback.pending" '0.1.9 0.1.8 backup:backup-uuid.pmxbackup'
     # The record of another version is left alone.
-    printf '0.1.9 0.1.7 backup-uuid\n' > "$PREFIX/rollback.pending"
+    printf '0.1.9 0.1.7 backup:backup-uuid.pmxbackup\n' > "$PREFIX/rollback.pending"
     rollback_to=0.1.8 expect_failure '0.1.8 is not older than the installed 0.1.8' rollback_native
-    printf '0.1.9 0.1.8 backup-uuid\n' > "$PREFIX/rollback.pending"
+    printf '0.1.9 0.1.8 backup:backup-uuid.pmxbackup\n' > "$PREFIX/rollback.pending"
     rm -f "$suite/rollback"
     rollback_to=0.1.8
     rollback_native > "$suite/result"
     grep -Fq 'Finishing the rollback from 0.1.9 to 0.1.8' "$suite/result" || fail "The rollback was not resumed"
-    grep -qx 'panel-backups:restore 0.1.8 backup-uuid' "$suite/rollback" || fail "The resumed rollback restored another backup"
+    grep -qx 'panel-backups:restore 0.1.8 backup-uuid.pmxbackup' "$suite/rollback" || fail "The resumed rollback restored another backup"
     if grep -q 'panel-backups:find' "$suite/rollback"; then fail "The resumed rollback looked for another backup"; fi
     [ ! -e "$PREFIX/rollback.pending" ] || fail "A finished rollback stayed pending"
 
@@ -855,7 +869,7 @@ redis-server() { printf 'Redis server v=%s sha=00000000:0 malloc=jemalloc bits=6
 rm -f "$suite/chown" "$suite/systemctl"
 configure_redis_auth 'redis-secret-1'
 configure_redis_auth 'redis-secret-2'
-assert_file "$redis_etc/proxmotion.conf" "$(printf 'bind 127.0.0.1 -::1\nrequirepass redis-secret-2')"
+assert_file "$redis_etc/proxmotion.conf" "$(printf 'bind 127.0.0.1 -::1\nrequirepass redis-secret-2\nrename-command RESTORE ""\nrename-command RESTORE-ASKING ""')"
 [ "$(grep -cxF "include $redis_etc/proxmotion.conf" "$redis_etc/redis.conf")" = 1 ] || fail "Redis drop-in included more than once"
 grep -qx 'bind 0.0.0.0' "$redis_etc/redis.conf" || fail "redis.conf lost its own settings"
 if grep -q 'redis-secret' "$redis_etc/redis.conf"; then fail "The Redis password was written into redis.conf"; fi

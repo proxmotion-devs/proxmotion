@@ -940,6 +940,8 @@ The panel manages customer infrastructure and is internet-facing. Key properties
 
 ## 17. Verification status
 
+**1.1.0-rc.7 verification:** isolated PHP 8.5.14 kernel sandbox tests, mocked installer recovery, scoped module event/notice fixtures and authenticated Chrome update/energy verification passed. The real lab Cloudflare PTR write and native host kernel isolation upgrade are pending. See the [test backlog](../guides/test-backlog.md).
+
 All features are covered by automated tests with faked HTTP (an in-memory Proxmox cluster with a fake guest agent, faked WHMCS and WISECP hosts). A real-Proxmox integration suite exists and runs against a test pool only. The authoritative checklist is in [AGENTS.md §10](../../AGENTS.md#not-yet-verified-against-real-systems) and the procedure in [Real Proxmox verification](../guides/real-proxmox-verification.md).
 
 **Checked on a real Proxmox VE 9.2** (October 2026): connection, cluster sync, permission check for a pool-limited token, task tracking, provisioning on the test storage, suspend/unsuspend/terminate, adoption, power actions, console ticket, guest agent basics, reinstall, drift detection, resource changes, additional addresses, disk growth, primary address swap, hostname change (Debian 13 test template).

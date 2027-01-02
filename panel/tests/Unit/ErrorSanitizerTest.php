@@ -23,6 +23,7 @@ class ErrorSanitizerTest extends TestCase
             'proxmox ticket' => ['vncticket PVEVNC:65A1::SECRET== refused', 'SECRET'],
             'bearer' => ['sent Bearer SECRET.abc to it', 'SECRET'],
             'webhook secret' => ['key whsec_SECRET1234 refused', 'SECRET'],
+            'billing api token' => ['rejected pmx_SECRET1234567890abcdef', 'SECRET'],
             'app key' => ['base64:SECRETSECRETSECRETSECRETSECRET=', 'SECRET'],
             'url credentials' => ['https://user:SECRET@example.com/x', 'SECRET'],
             'query string' => ['GET https://example.com/file?signature=SECRET&x=1 failed', 'SECRET'],

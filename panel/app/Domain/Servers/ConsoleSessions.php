@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Servers;
 
+use App\Domain\Access\AccessScope;
 use App\Domain\Settings\PanelSettings;
 use App\Enums\ApiScope;
 use App\Enums\GuestType;
+use App\Enums\Permission;
 use App\Enums\ServerStatus;
 use App\Models\ApiToken;
 use App\Models\AuditLog;
@@ -98,7 +100,9 @@ final readonly class ConsoleSessions
         $this->cache->put($this->sessionKey($session), [
             'server_id' => $server->id,
             // Admins open consoles in the panel; customers through a link from the billing API (docs/adr/0008).
-            $actor instanceof User ? 'user_id' : 'api_token_id' => $actor->id,
+            ...($actor instanceof User
+                ? ['user_id' => $actor->id, 'session_epoch' => (int) ($actor->session_epoch ?? 0)]
+                : ['api_token_id' => $actor->id]),
         ], $expiresAt);
         $this->cache->put($this->currentSessionKey($server), $session, $expiresAt);
 
@@ -205,7 +209,19 @@ final readonly class ConsoleSessions
         }
 
         if (is_int($state['user_id'] ?? null)) {
-            return User::query()->find($state['user_id'])?->can('console', $server) ?? false;
+            $user = User::query()->find($state['user_id']);
+
+            if ($user === null || $user->isDisabled()) {
+                return false;
+            }
+
+            if (is_int($state['session_epoch'] ?? null) && (int) $user->session_epoch !== $state['session_epoch']) {
+                return false;
+            }
+
+            return $user->hasPermission(Permission::ServersConsole)
+                && AccessScope::for($user)->allows($server)
+                && $user->can('console', $server);
         }
 
         return ApiToken::usableFor($state['api_token_id'] ?? null, ApiScope::ServersSecrets) !== null;

@@ -52,6 +52,8 @@ final class InternalNotes
     public function write(Server|Node|Cluster $subject, string $body, bool $pinned, User $author, ?string $ipAddress): InternalNote
     {
         return DB::transaction(function () use ($subject, $body, $pinned, $author, $ipAddress): InternalNote {
+            $subject->newQuery()->whereKey($subject->getKey())->lockForUpdate()->first();
+
             if (self::of($subject)->count() >= self::MAX_PER_SUBJECT) {
                 throw ValidationException::withMessages(['body' => __('At most :max notes can be kept here. Delete one first.', ['max' => (string) self::MAX_PER_SUBJECT])]);
             }

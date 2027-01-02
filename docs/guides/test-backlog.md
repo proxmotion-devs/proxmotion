@@ -3345,3 +3345,64 @@ modules (§§4–5) stay outside the scope. The Windows checks passed on Server 
   passed.
 - The independent presentation branch also passed composer ci:agent
   (3,037 PHP tests, 28,733 assertions, 23 skipped).
+
+### Deployment verification for #565 and #566
+
+- Both PRs passed all 17 checks and were squash-merged. The lab
+  fast-forwarded to 86a8aff9; all three built themes verified and
+  /login and /up returned HTTP 200. Queue workers restarted normally.
+- On the real lab PHP runtime, a temporary scaffolded module invoked
+  the new event and notice interfaces with offline fixtures. Both
+  returned exit 0. No live notification was sent.
+- In the authenticated Chrome lab, the outdated (over 24 h) backup
+  warning and backup link appeared before the update tabs. The Security
+  view showed the Redis advisory, collapsed installed inventory and
+  public catalog, and the separate panel component report.
+- The Energy page displayed the two measured daily estimates in
+  adjacent horizontal rows (10.14 and 5.89 kWh, total 16.03 kWh) with
+  their dates and proportional bar lengths.
+- U2: all three monitored servers had 72 samples over the preceding
+  six hours; maximum gap was 305 seconds. Three of 24 public catalog
+  requests failed temporarily and preserved their prior results.
+- Reviewed #567. Its proposed disable_classes hardening is ineffective
+  under PHP 8.5 (the directive was removed). Confirmed on lab PHP
+  8.5.14 with a harmless internal-class instantiation. This needs
+  correction before the PR is treated as a complete security fix.
+
+## 2027-01-02 · PR #567 sandbox and rollback review
+
+- PHP 8.5.14 confirmed that disable_classes is removed and a harmless
+  internal class constructor remains available. The replacement is a
+  fail-closed Linux Landlock/seccomp launcher with exact linked-library
+  reads, read-only package files, no direct sockets or child processes,
+  closed inherited descriptors and no new privileges.
+- On the lab-equivalent PHP 8.5.14 image, 73 focused tests passed with
+  678 assertions, including kernel checks independent of disabled PHP
+  functions, module/device protocols and the original security fixes.
+  Full disposable PHP checks passed with 3,051 tests, 28,811 assertions
+  and 23 skipped (PHP 8.5.13 test image).
+- Native restore now checks actual MariaDB --sandbox support before
+  touching the database. The lab client returned exit 0 for an unknown
+  option with --help, so exit status alone was insufficient. The
+  isolated installer regression suite and ShellCheck passed. No actual
+  database restore was attempted.
+- The ongoing lab U2 check found 72 samples per server in the last six
+  hours (three servers, maximum gap 303 seconds). 22 public catalogs
+  refreshed successfully; two temporary failures retained prior data.
+  The host report retains the one mitigated Redis advisory.
+
+- PowerDNS SSRF review confirmed existing per-answer DNS checks, DNS
+  pinning and redirect/proxy denial. Private LAN addresses intentionally
+  remain usable for operator-configured DNS. Added base-URL validation,
+  legacy invalid URL hiding, no URL flash or raw upstream errors, and
+  mixed-DNS/credential tests. Focused suite: 41 tests, 236 assertions;
+  corrected a nullable array offset flagged by PHPStan. Full suite then
+  passed 3,054 tests, 28,833 assertions, 23 skipped.
+- The first GitHub CI run of the kernel launcher failed one diagnostic
+  assertion on newer Python: ctypes warned that implicit packed MS
+  layout is deprecated. The kernel path-rule struct was already the
+  correct size, but stderr changed the expected failure message. Encode
+  the kernel's packed u64/s32 fields explicitly using struct.pack.
+  Final rc.7 targeted verification on PHP 8.5.14 passed 64 tests,
+  315 assertions (extension, PowerDNS, Cloudflare and translations).
+  All three frontend theme builds passed.

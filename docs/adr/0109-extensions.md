@@ -39,10 +39,11 @@ The first line is trust: only packages signed by a publisher the administrator a
   server or the queue worker. The process has no `php.ini`, no shared PHP extensions, an empty
   environment, 64 MB of memory and a time limit.
 - Only the PHP functions listed in `ExtensionProcess::FUNCTIONS` exist in it. The list is an allow-list:
-  a function that a newer PHP adds is missing until someone adds it. There is no function for commands,
-  files, sockets or name lookups. `open_basedir` limits classes that open files to the extension's own
-  directory, and URLs cannot be opened. Such a class could still write there, so packages are installed
-  read-only and compared with their signature before each run (beta.13).
+  a function that a newer PHP adds is missing until someone adds it. The Linux launcher additionally
+  restricts file reads to package sources and the PHP executable and system libraries, with no
+  writes. Seccomp permits only the interpreter's necessary system calls and denies networking,
+  process creation and other process access. Packages are also installed read-only and compared
+  with their signature before each run (beta.13).
 - **The panel sends the requests**, and only those the manifest lists, to the address the administrator
   entered. That address is looked up once per reading and may not be the panel itself, link-local or a
   metadata service. Redirects and proxies are off, an answer may have 4 MB, and there are at most 300
@@ -341,3 +342,30 @@ The panel shows what the last good reading held, so a disk that fell out of a NA
 - **Not supported** is named once, under *Reading*, and changes no health.
 - **Numbers QNAP does not document are not guessed.** Volume states another open-source client was tried with are used, the
   rest is a warning with its code. A storage pool with an unknown number is *Unknown*, not a warning.
+
+
+## Kernel isolation (PHP 8.3–8.5 and later)
+
+PHP's removed disable_classes directive cannot constrain internal class
+methods. The trusted Python launcher applies Linux Landlock filesystem
+rules (ABI 3 or newer) and a libseccomp syscall allowlist before execing
+PHP with an empty environment and just the three protocol descriptors.
+No privileges, Docker socket, new user or container are needed. Package
+sources and the PHP executable and system libraries are readable.
+Package writes, reads of panel data and configuration, direct networking,
+process creation and access to other processes are denied at the kernel
+boundary. The existing PHP function allowlist and open_basedir remain
+additional controls. The panel broker still enforces device and
+administrator resource permissions.
+
+The supported Linux x86-64 and arm64 hosts need an enabled Landlock LSM,
+seccomp and Python 3 with libseccomp2. The Docker images and native install
+dependencies include them. An unsupported kernel, unavailable launcher
+or failed setup refuses the extension run before executing its PHP.
+There is no unrestricted fallback. Core panel operation is independent
+of extensions. Kernel isolation is not a substitute for publisher trust
+or timely operating-system and PHP updates.
+
+Tests invoke the actual launcher with normal PHP functions available and
+temporary fixtures to verify the kernel independently blocks external
+file reads, package writes, socket creation and child processes.

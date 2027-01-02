@@ -32,6 +32,24 @@ final readonly class PowerDnsDriver implements ReverseDnsDriver
         #[\SensitiveParameter] private string $apiKey,
     ) {}
 
+    /** Validate the configured base URL without performing DNS I/O. */
+    public static function validApiUrl(string $url): bool
+    {
+        if (filter_var($url, FILTER_VALIDATE_URL) === false || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) {
+            return false;
+        }
+        $parts = parse_url($url);
+        if ($parts === false || ! in_array($parts['scheme'] ?? null, ['http', 'https'], true) || ! isset($parts['host'])
+            || array_intersect_key($parts, array_flip(['user', 'pass', 'query', 'fragment'])) !== []
+            || (isset($parts['port']) && $parts['port'] < 1)) {
+            return false;
+        }
+        $host = strtolower(rtrim(trim($parts['host'], '[]'), '.'));
+
+        return $host !== '' && $host !== 'localhost' && ! str_ends_with($host, '.localhost')
+            && (filter_var($host, FILTER_VALIDATE_IP) === false || ! OutboundTarget::isForbiddenIp($host));
+    }
+
     public function publishes(): bool
     {
         return true;
@@ -74,7 +92,7 @@ final readonly class PowerDnsDriver implements ReverseDnsDriver
      */
     private function send(callable $call): void
     {
-        $target = $this->outbound->connectTo(rtrim($this->apiUrl, '/'));
+        $target = self::validApiUrl($this->apiUrl) ? $this->outbound->connectTo(rtrim($this->apiUrl, '/')) : null;
 
         if ($target === null) {
             throw new ReverseDnsFailed('The PowerDNS API address is not allowed.');
@@ -99,10 +117,8 @@ final readonly class PowerDnsDriver implements ReverseDnsDriver
 
         // A redirect is no success either: it is not followed.
         if (! $response->successful()) {
-            $error = $response->json('error');
-            $detail = is_string($error) && $error !== '' ? ": {$error}" : '';
-
-            throw new ReverseDnsFailed("PowerDNS answered HTTP {$response->status()}{$detail}");
+            // Do not reflect an untrusted endpoint's response or an echoed API key.
+            throw new ReverseDnsFailed("PowerDNS answered HTTP {$response->status()}");
         }
     }
 

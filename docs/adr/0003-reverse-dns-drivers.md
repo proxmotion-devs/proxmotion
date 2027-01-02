@@ -54,3 +54,18 @@ for five minutes. PTR names and targets are normalized, and records are
 looked up by the exact PTR name. Missing records on deletion are successful.
 The API token check verifies active status; it does not create DNS records.
 The existing queue and retry behavior applies.
+
+
+### PowerDNS outbound protection
+
+PowerDNS supports operator-managed DNS services on private networks
+(including RFC 1918 addresses). Management requires the global DNS
+provider permission. A configured base URL accepts HTTP or HTTPS and
+may include a reverse proxy path. Credentials, query strings, fragments,
+loopback and literal forbidden addresses are rejected on entry and
+rechecked before use. Legacy invalid URLs are hidden on read. Every
+request resolves the name through OutboundTarget, rejects the entire
+DNS result if any answer is forbidden (including metadata addresses),
+pins the selected address, disables redirects and ambient proxies,
+uses bounded timeouts and avoids reflecting upstream error bodies.
+Use HTTPS for API-key confidentiality across untrusted networks.

@@ -397,3 +397,7 @@ proxmotion.navigate('/reports'); // another page of this module
 - The frame grows with the content. `proxmotion.resize(height)` sets the height yourself.
 
 Show text with `textContent` or your framework's normal binding, never with `innerHTML`.
+
+### Runtime requirements
+
+The panel runs PHP handlers behind the Linux kernel sandbox described in [ADR 0109](../adr/0109-extensions.md#kernel-isolation-php-8385-and-later). Linux x86-64 or arm64, Landlock ABI 3+, seccomp, Python 3 and libseccomp2 are required for module and device runs. If the host refuses these protections, the run fails before the handler starts. The host must enable the protections; the panel never silently relaxes them.

@@ -20,6 +20,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -251,6 +252,8 @@ final readonly class Chats
         ]);
     }
 
+    private const int MAX_RESPONSE_BYTES = 65536;
+
     /**
      * @param  array<string, string>  $headers
      *
@@ -268,7 +271,15 @@ final readonly class Chats
             $response = Http::timeout(10)
                 ->connectTimeout(5)
                 ->withoutRedirecting()
-                ->withOptions(['proxy' => '', 'curl' => [CURLOPT_CONNECT_TO => [$target]]])
+                ->withOptions([
+                    'proxy' => '',
+                    'curl' => [CURLOPT_CONNECT_TO => [$target]],
+                    'progress' => static function (float $total, float $downloaded): void {
+                        if (max($total, $downloaded) > self::MAX_RESPONSE_BYTES) {
+                            throw new RuntimeException('Response too large.');
+                        }
+                    },
+                ])
                 ->withUserAgent('Proxmotion/1.0')
                 ->withHeaders($headers)
                 ->withBody($body, 'application/json')

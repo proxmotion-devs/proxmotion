@@ -154,7 +154,8 @@ services:
     cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]
     # The password reaches Redis on standard input, never in a process's arguments. The
     # image's entrypoint still runs it as the redis user, and exec keeps it PID 1 for signals.
-    command: ["sh", "-c", "exec docker-entrypoint.sh redis-server - <<EOF\nappendonly yes\nrequirepass $$REDIS_PASSWORD\nEOF\n"]
+    # This stack never imports serialized keys; disable both restore commands (CVE-2026-156562).
+    command: ["sh", "-c", "exec docker-entrypoint.sh redis-server - <<EOF\nappendonly yes\nrequirepass $$REDIS_PASSWORD\nrename-command RESTORE \"\"\nrename-command RESTORE-ASKING \"\"\nEOF\n"]
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}

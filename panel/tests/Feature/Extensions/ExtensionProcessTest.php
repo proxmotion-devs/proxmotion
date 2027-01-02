@@ -18,6 +18,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 /** Extensions run in a process that can do nothing by itself (docs/adr/0109 §3). */
@@ -73,6 +74,64 @@ class ExtensionProcessTest extends TestCase
             return $e;
         }
         $this->fail('The extension should have failed.');
+    }
+
+    public function test_kernel_isolation_applies_even_without_php_function_restrictions(): void
+    {
+        $outside = $this->directory.'-outside';
+        File::put($outside, 'private-test-marker');
+        File::put($this->directory.'/readable.txt', 'package-marker');
+
+        try {
+            $code = <<<'PHP'
+                $source = $argv[1];
+                $outside = $argv[2];
+                $inside = new SplFileObject($source.'/readable.txt');
+                try {
+                    new SplFileObject($outside);
+                    $classDenied = false;
+                } catch (Throwable) {
+                    $classDenied = true;
+                }
+                $socket = @stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+                $process = @proc_open([PHP_BINARY, '-n', '-r', 'echo 1;'], [1 => ['pipe', 'w']], $pipes);
+                if (is_resource($process)) {
+                    fclose($pipes[1]);
+                    proc_close($process);
+                }
+                echo json_encode([
+                    'inside' => $inside->fgets(),
+                    'class_denied' => $classDenied,
+                    'outside_denied' => @file_get_contents($outside) === false,
+                    'write_denied' => @file_put_contents($source.'/readable.txt', 'changed') === false,
+                    'socket_denied' => $socket === false,
+                    'process_denied' => $process === false,
+                ], JSON_THROW_ON_ERROR);
+                PHP;
+            $process = new Process([
+                '/usr/bin/python3', '-I', '-B', resource_path('extensions/isolate.py'),
+                $this->directory, PHP_BINARY, '-n', '-r', $code, '--', $this->directory, $outside,
+            ]);
+            $process->mustRun();
+            $this->assertSame([
+                'inside' => 'package-marker', 'class_denied' => true, 'outside_denied' => true,
+                'write_denied' => true, 'socket_denied' => true, 'process_denied' => true,
+            ], json_decode($process->getOutput(), true, 32, JSON_THROW_ON_ERROR));
+            $this->assertSame('package-marker', File::get($this->directory.'/readable.txt'));
+        } finally {
+            File::delete($outside);
+        }
+    }
+
+    public function test_kernel_launcher_fails_closed_when_the_source_is_missing(): void
+    {
+        $process = new Process([
+            '/usr/bin/python3', '-I', '-B', resource_path('extensions/isolate.py'),
+            $this->directory.'/missing', PHP_BINARY, '-n', '-r', 'echo "executed";',
+        ]);
+        $process->run();
+        $this->assertSame(126, $process->getExitCode());
+        $this->assertSame('', $process->getOutput());
     }
 
     public function test_the_event_log_is_optional_limited_and_checked(): void
