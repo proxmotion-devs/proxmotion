@@ -126,3 +126,41 @@ CACHE_STORE=array php artisan modules:test /tmp/my-report /save --method=POST --
 Only fixture replies are available to the handler. Schema failures fail the
 offline test before the handler is started.
 A route can also declare `requires`, a list of core view permissions already declared by the module. The panel checks these on administrator requests before starting the handler. Billing reports and automation routes retain their dedicated permission and approval contracts. These routes cannot declare requires.
+
+## Scoped task events and notices
+
+Declare `"events": ["task.finished"]` and `servers.view` to read
+completed operations on a single permitted server. Use
+`$panel->events($serverUuid, $page)` in a GET handler or an approved hourly
+route. Each page contains at most 50 task UUIDs, types, statuses and finish
+times from the last seven days, ordered newest first. Both the task's
+recorded node and the server's current node must be in the administrator
+and module scopes. Older tasks without a recorded node are omitted.
+Observe events on demand or poll using the existing approved hourly
+scheduler, deduplicating task UUIDs in the private store. An upgrade that
+adds this capability requires approval of the expanded manifest.
+
+Declare `"notices": ["attention", "recovered"]` to use
+`$panel->notice('attention')` in a management route. It returns whether a
+fixed activity entry was recorded. The panel allows one notice per
+module and administrator per hour. Existing operator-configured activity
+channels can send the entry to Telegram, Discord or a signed webhook.
+The module cannot specify recipients, URLs, headers, message content or
+arbitrary event names. A disabled or replaced module cannot emit a notice.
+
+## SDK scope and excluded mechanisms
+
+| Requested mechanism | Supported contract and rationale |
+| --- | --- |
+| Native routes, controllers, middleware, service container | Namespaced handlers, typed input, route permission checks and bounded broker calls. Native PHP runs with the application's privileges and would defeat the resource grants. |
+| Eloquent, SQL, tables and seeders | Versioned per-administrator JSON records, atomic additive migrations and package rollback. Direct database access would permit cross-tenant queries and unsafe schema changes. |
+| Arbitrary core services and event listeners | Scoped inventory and completed task events, explicit setup and hourly work. Unbounded listeners could expose credentials or block core operations. |
+| Jobs and schedules | Approved setup and hourly routes with sandbox time and request limits, rather than arbitrary worker execution. |
+| Notifications and webhooks | Fixed notice codes and operator-owned delivery settings. Arbitrary destinations or payloads could exfiltrate scoped data. |
+| App-origin Vue/Inertia components and settings | Isolated built assets, translated pages, resource links, widgets and settings navigation. Module scripts in the admin origin could read the session and perform unrestricted requests. |
+| Direct resource mutations | Core provisioning and billing APIs retain their independent authorization and task pipelines. The module SDK exposes read-only resource information. |
+
+These are the supported alternatives for independently distributed panel
+modules. Future broker services must declare narrowly defined inputs,
+permissions and outputs; installing a module as Owner does not bypass its
+resource allowlist or private store.
