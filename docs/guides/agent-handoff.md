@@ -15,6 +15,8 @@ current: update the *State* and *Next* sections whenever you finish or start a g
 
 ## 1. State
 
+**2027-01-02, rc.7 preparation:** #549–#566 added scheduler, module scope/lifecycle, security bulletin, Cloudflare and monitoring corrections. #567 adds security audit fixes and fail-closed kernel isolation. The three-night daily backup trial passed on Jan 1; weekly BS4 is due Jan 5. The current real-system evidence is in the [backlog](test-backlog.md). Continue the open checks with bounded lab resources; prioritize weekly backup evidence, native sandbox deployment and long-run usage. Live Cloudflare needs an approved zone/token.
+
 **2026-12-23, after 1.0.8:** main also has Telegram and Discord (#454), Google Drive (#455), Windows and
 NAS shares (#456), downloads from Proxmox Backup Server (#457) and the download address (#458), in no
 release yet. Real archives went through the last three on the lab, and SM1, SM3, PD1, PD2 and DA1 of backlog
