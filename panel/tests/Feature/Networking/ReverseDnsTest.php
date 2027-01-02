@@ -282,9 +282,10 @@ class ReverseDnsTest extends TestCase
         Http::fake(['*' => Http::response(null, 204)]);
 
         foreach ([
-            'http://127.0.0.1:8081', 'http://localhost:8081', 'http://169.254.169.254', 'http://100.100.100.200',
+            'http://127.0.0.1:8081', 'http://localhost:8081', 'http://169.254.169.254', 'http://100.100.100.200', 'http://168.63.129.16',
             'http://[::1]:8081', 'http://[fe80::1]:8081', 'http://[fd00:ec2::254]', 'http://[64:ff9b::a9fe:a9fe]',
             'http://[ff02::1]', 'http://0.0.0.0:8081', 'http://[::ffff:127.0.0.1]:8081', 'file:///etc/passwd',
+            'https://user:secret@ns1.example.com', 'https://ns1.example.com?secret=value', 'https://ns1.example.com#fragment',
         ] as $url) {
             $this->powerDns->forceFill(['options' => ['api_url' => $url, 'server_id' => 'localhost']]);
 
@@ -314,6 +315,44 @@ class ReverseDnsTest extends TestCase
             app(ReverseDnsDrivers::class)->for($this->powerDns)->test();
             Http::assertSent(fn (Request $request) => $request->url() === 'http://10.0.0.53:8081/api/v1/servers/localhost');
         }
+    }
+
+    public function test_provider_rejects_credentials_in_a_url_and_hides_legacy_invalid_urls(): void
+    {
+        $this->actingAs(User::factory()->withTwoFactor()->create());
+        $url = 'https://user:url-secret@ns1.example.com:8081';
+        $this->post(route('admin.dns-providers.store'), [
+            'name' => 'Invalid', 'driver' => 'powerdns', 'api_url' => $url, 'api_key' => 'test-key',
+        ])->assertSessionHasErrors('api_url')->assertSessionMissing('_old_input.api_url');
+        $this->powerDns->forceFill(['options' => ['api_url' => $url]])->save();
+        $this->get(route('admin.dns-providers.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('providers.0.api_url', null))
+            ->assertDontSee('url-secret');
+    }
+
+    public function test_powerdns_rejects_mixed_dns_answers_and_keeps_lan_support(): void
+    {
+        Http::fake(['*' => Http::response(null, 204)]);
+        $this->mock(WebhookDns::class)->shouldReceive('addresses')->with('ns1.example.com')->andReturn(['192.168.1.53', '169.254.169.254']);
+        try {
+            app(ReverseDnsDrivers::class)->for($this->powerDns)->test();
+            $this->fail('A mixed metadata answer must be refused.');
+        } catch (ReverseDnsFailed $e) {
+            $this->assertSame('The PowerDNS API address is not allowed.', $e->getMessage());
+        }
+        Http::assertNothingSent();
+
+        $this->powerDns->forceFill(['options' => ['api_url' => 'http://192.168.1.53:8081', 'server_id' => 'localhost']]);
+        app(ReverseDnsDrivers::class)->for($this->powerDns)->test();
+        Http::assertSent(fn (Request $request) => $request->url() === 'http://192.168.1.53:8081/api/v1/servers/localhost');
+    }
+
+    public function test_powerdns_errors_never_echo_untrusted_response_text(): void
+    {
+        Http::fake(['ns2.example.com*' => Http::response(['error' => 'echoed-test-key'], 403)]);
+        $this->powerDns->forceFill(['options' => ['api_url' => 'https://ns2.example.com:8081', 'server_id' => 'localhost']]);
+        $this->expectExceptionObject(new ReverseDnsFailed('PowerDNS answered HTTP 403'));
+        app(ReverseDnsDrivers::class)->for($this->powerDns)->test();
     }
 
     public function test_dot_segments_are_refused_as_server_id()

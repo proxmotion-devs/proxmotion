@@ -3390,3 +3390,19 @@ modules (§§4–5) stay outside the scope. The Windows checks passed on Server 
   hours (three servers, maximum gap 303 seconds). 22 public catalogs
   refreshed successfully; two temporary failures retained prior data.
   The host report retains the one mitigated Redis advisory.
+
+- PowerDNS SSRF review confirmed existing per-answer DNS checks, DNS
+  pinning and redirect/proxy denial. Private LAN addresses intentionally
+  remain usable for operator-configured DNS. Added base-URL validation,
+  legacy invalid URL hiding, no URL flash or raw upstream errors, and
+  mixed-DNS/credential tests. Focused suite: 41 tests, 236 assertions;
+  corrected a nullable array offset flagged by PHPStan. Full suite then
+  passed 3,054 tests, 28,833 assertions, 23 skipped.
+- The first GitHub CI run of the kernel launcher failed one diagnostic
+  assertion on newer Python: ctypes warned that implicit packed MS
+  layout is deprecated. The kernel path-rule struct was already the
+  correct size, but stderr changed the expected failure message. Encode
+  the kernel's packed u64/s32 fields explicitly using struct.pack.
+  Final rc.7 targeted verification on PHP 8.5.14 passed 64 tests,
+  315 assertions (extension, PowerDNS, Cloudflare and translations).
+  All three frontend theme builds passed.

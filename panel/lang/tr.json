@@ -1,4 +1,5 @@
 {
+    "Enter an allowed PowerDNS API base URL without credentials, a query or a fragment.": "Kimlik bilgisi, sorgu veya parça içermeyen izinli bir PowerDNS API temel adresi girin.",
     "Panel component vulnerabilities": "Panel bileşenlerindeki güvenlik açıkları",
     "Installed software and support": "Kurulu yazılımlar ve destek durumu",
     "Components": "Bileşen",

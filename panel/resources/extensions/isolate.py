@@ -7,6 +7,7 @@ import os
 import platform
 import re
 import subprocess
+import struct
 import sys
 
 LIBC = C.CDLL(None, use_errno=True)
@@ -20,11 +21,6 @@ READ_DIR = 1 << 3
 
 class Ruleset(C.Structure):
     _fields_ = [("handled_access_fs", C.c_uint64)]
-
-
-class PathRule(C.Structure):
-    _pack_ = 1
-    _fields_ = [("allowed_access", C.c_uint64), ("parent_fd", C.c_int32)]
 
 
 class ArgCompare(C.Structure):
@@ -79,7 +75,8 @@ def filesystem(source, php, libraries):
     def allow(path, rights):
         parent = os.open(path, os.O_PATH | os.O_CLOEXEC)
         try:
-            rule = PathRule(rights, parent)
+            # Kernel landlock_path_beneath_attr is packed: native-endian u64 + s32.
+            rule = C.create_string_buffer(struct.pack("=Qi", rights, parent))
             checked(LIBC.syscall(ADD_RULE, fd, 1, C.byref(rule), 0))
         finally:
             os.close(parent)

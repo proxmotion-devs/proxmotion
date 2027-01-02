@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Networking\ReverseDns\PowerDnsDriver;
 use App\Domain\Networking\ReverseDns\ReverseDnsDrivers;
 use App\Domain\Networking\ReverseDns\ReverseDnsFailed;
 use App\Http\Controllers\Controller;
@@ -27,7 +28,7 @@ class DnsProviderController extends Controller
                 'uuid' => $provider->uuid,
                 'name' => $provider->name,
                 'driver' => $provider->driver,
-                'api_url' => $provider->options['api_url'] ?? null,
+                'api_url' => PowerDnsDriver::validApiUrl($provider->options['api_url'] ?? '') ? ($provider->options['api_url'] ?? null) : null,
                 'server_id' => $provider->options['server_id'] ?? null,
                 'default_ttl' => (int) ($provider->options['default_ttl'] ?? 300),
                 'has_api_token' => ($provider->credentials['api_token'] ?? '') !== '',

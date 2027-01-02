@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Domain\Networking\ReverseDns\PowerDnsDriver;
 use App\Models\DnsProvider;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,7 +36,11 @@ class DnsProviderRequest extends FormRequest
             }],
             'name' => ['required', 'string', 'max:100'],
             'driver' => ['required', Rule::in(DnsProvider::DRIVERS)],
-            'api_url' => [Rule::requiredIf($powerDns), 'nullable', 'url:http,https', 'max:255'],
+            'api_url' => [Rule::requiredIf($powerDns), 'nullable', 'url:http,https', 'max:255', function ($attribute, $value, $fail) {
+                if (! is_string($value) || ! PowerDnsDriver::validApiUrl($value)) {
+                    $fail(__('Enter an allowed PowerDNS API base URL without credentials, a query or a fragment.'));
+                }
+            }],
             'server_id' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._-]+$/', Rule::notIn(['.', '..'])],
             'api_key' => [Rule::requiredIf($powerDns && ! $hasKey), 'nullable', 'string', 'max:255'],
         ];
