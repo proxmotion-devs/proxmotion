@@ -16,9 +16,9 @@ use Symfony\Component\Process\PhpExecutableFinder;
 
 /**
  * Runs an extension in a PHP process of its own (docs/adr/0109 §3). The process
- * loads no php.ini and no shared extension, gets an empty environment, reads only
- * its own directory, and knows only the functions listed here: no network, files,
- * commands or database. What it needs from its device it asks this side for.
+ * loads no php.ini or shared extension and gets an empty environment. Landlock
+ * restricts filesystem access and seccomp limits syscalls before PHP starts.
+ * What the extension needs from its device it asks this side for.
  */
 final class ExtensionProcess
 {
@@ -101,7 +101,7 @@ final class ExtensionProcess
         // Even an explicit include in the extension cannot load a file from ui/.
         $source = $manifest->module === null ? $directory : $directory.'/src';
         $process = proc_open([
-            $php, '-n', '-d', 'open_basedir='.$source.DIRECTORY_SEPARATOR, '-d', 'allow_url_fopen=0', '-d', 'memory_limit=64M',
+            '/usr/bin/python3', '-I', '-B', resource_path('extensions/isolate.py'), $source, $php, '-n', '-d', 'open_basedir='.$source.DIRECTORY_SEPARATOR, '-d', 'allow_url_fopen=0', '-d', 'memory_limit=64M',
             '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'date.timezone=UTC', '-d', 'opcache.enable_cli=0', '-d', 'disable_functions='.self::denied($php), '-r', $runtime,
         ], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, $source, []);
         if (! is_resource($process)) {

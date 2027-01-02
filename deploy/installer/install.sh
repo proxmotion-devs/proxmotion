@@ -565,7 +565,7 @@ install_packages() {
 
     drop_keyless_repositories
     apt-get update -q
-    apt-get install -y -q --no-install-recommends ca-certificates curl gnupg python3
+    apt-get install -y -q --no-install-recommends ca-certificates curl gnupg python3 libseccomp2
     install -d -m 0755 /etc/apt/keyrings
 
     # PHP 8.4: Ondřej Surý's packages, the same builds on Debian and Ubuntu.
@@ -1561,10 +1561,11 @@ valid_native_dump() {
     local candidate="$1" backups_root resolved
     [[ "$candidate" == *.sql ]] && [[ "$candidate" != *..* ]] || return 1
     [ -f "$candidate" ] && [ ! -L "$candidate" ] || return 1
+    [ -d "$PREFIX/backups" ] && [ ! -L "$PREFIX/backups" ] || return 1
     backups_root="$(realpath -e "$PREFIX/backups" 2>/dev/null)" || return 1
     resolved="$(realpath -e "$candidate" 2>/dev/null)" || return 1
-    [[ "$resolved" == "$backups_root/"* ]] || return 1
-    [ -z "$(find "$resolved" -maxdepth 0 \( ! -user root -o -perm /022 \) -print)" ]
+    [ "$(dirname "$resolved")" = "$backups_root" ] || return 1
+    find "$backups_root" "$resolved" -maxdepth 0 \( ! -user root -o -perm /022 \) -exec false {} +
 }
 
 rollback_native() {
@@ -1624,6 +1625,15 @@ rollback_native() {
         fi
         [ -n "$backup" ] || [ -n "$dump" ] \
             || die "No backup of the $target database was found. Nothing was changed. Give --keep-database only if the upgrade to $current ran no migrations."
+    fi
+
+    # Older MariaDB clients do not know --sandbox. Check before maintenance, switching versions or dropping data.
+    if [ "$keep_database" = 0 ] && [ -n "$dump" ]; then
+        local client_help
+        if ! client_help="$(mariadb --no-defaults --help 2>/dev/null)" \
+            || ! grep -Eq '^[[:space:]]+--sandbox([[:space:]]|$)' <<< "$client_help"; then
+            die "The MariaDB client does not support sandbox restores. Update the client before rollback. Nothing was changed."
+        fi
     fi
 
     if [ "$keep_database" = 1 ]; then

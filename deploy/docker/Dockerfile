@@ -7,7 +7,7 @@ ARG GID=1000
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        git unzip curl libicu-dev libzip-dev libpng-dev libonig-dev libsmbclient-dev \
+        git unzip curl python3 libseccomp2 libicu-dev libzip-dev libpng-dev libonig-dev libsmbclient-dev \
     && docker-php-ext-install -j"$(nproc)" intl zip bcmath pcntl pdo_mysql mbstring gd \
     && pecl install redis smbclient \
     && docker-php-ext-enable redis smbclient \

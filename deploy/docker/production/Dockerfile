@@ -20,7 +20,7 @@ FROM php:${PHP_VERSION}-fpm-bookworm AS php
 RUN set -eux; \
     saved="$(apt-mark showmanual)"; \
     apt-get update; \
-    apt-get install -y --no-install-recommends libicu-dev libzip-dev libsmbclient-dev; \
+    apt-get install -y --no-install-recommends libicu-dev libzip-dev libsmbclient-dev python3 libseccomp2; \
     docker-php-ext-install -j"$(nproc)" bcmath intl opcache pcntl pdo_mysql zip; \
     pecl install redis smbclient; \
     docker-php-ext-enable redis smbclient; \
@@ -28,6 +28,7 @@ RUN set -eux; \
     apt-mark auto '.*' > /dev/null; \
     [ -z "$saved" ] || apt-mark manual $saved > /dev/null; \
     apt-mark auto $PHPIZE_DEPS > /dev/null; \
+    apt-mark manual python3 libseccomp2 > /dev/null; \
     find /usr/local -type f -executable -exec ldd '{}' ';' 2>/dev/null \
         | awk '/=>/ { so = $(NF-1); if (index(so, "/usr/local/") == 1) { next }; gsub("^/(usr/)?", "", so); printf "*%s\n", so }' \
         | sort -u | xargs -r dpkg-query --search | cut -d: -f1 | sort -u | xargs -r apt-mark manual; \

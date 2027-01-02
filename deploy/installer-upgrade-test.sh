@@ -631,6 +631,20 @@ assert_file "$suite/up_attempts" 4
         printf 'panel-backups:restore %s %s\n' "${1##*/}" "$2" >> "$suite/rollback"
         [ "${restore_result:-success}" = success ]
     }
+    # An older MariaDB client must be detected before a SQL restore can drop the database.
+    (
+        release_restores_backups() { return 1; }
+        native_dump_of() { printf '%s\n' "$suite/native.sql"; }
+        valid_native_dump() { :; }
+        mariadb() {
+            printf '%s\n' "$*" >> "$suite/rollback-client"
+            printf "  --version  Show version\\n"
+        }
+        expect_failure 'MariaDB client does not support sandbox restores' rollback_native
+        assert_file "$suite/rollback-client" '--no-defaults --help'
+        [ "$(readlink "$PREFIX/current")" = "$PREFIX/releases/0.1.9" ] || fail "Unsupported client switched release"
+        [ ! -e "$framework/down" ] || fail "Unsupported client entered maintenance"
+    )
     restore_result=failure expect_failure 'rerun sudo proxmotion rollback --to 0.1.8' rollback_native
     assert_file "$PREFIX/rollback.pending" '0.1.9 0.1.8 backup:backup-uuid.pmxbackup'
     # The record of another version is left alone.
