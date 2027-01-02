@@ -855,7 +855,7 @@ redis-server() { printf 'Redis server v=%s sha=00000000:0 malloc=jemalloc bits=6
 rm -f "$suite/chown" "$suite/systemctl"
 configure_redis_auth 'redis-secret-1'
 configure_redis_auth 'redis-secret-2'
-assert_file "$redis_etc/proxmotion.conf" "$(printf 'bind 127.0.0.1 -::1\nrequirepass redis-secret-2')"
+assert_file "$redis_etc/proxmotion.conf" "$(printf 'bind 127.0.0.1 -::1\nrequirepass redis-secret-2\nrename-command RESTORE ""\nrename-command RESTORE-ASKING ""')"
 [ "$(grep -cxF "include $redis_etc/proxmotion.conf" "$redis_etc/redis.conf")" = 1 ] || fail "Redis drop-in included more than once"
 grep -qx 'bind 0.0.0.0' "$redis_etc/redis.conf" || fail "redis.conf lost its own settings"
 if grep -q 'redis-secret' "$redis_etc/redis.conf"; then fail "The Redis password was written into redis.conf"; fi
