@@ -23,7 +23,7 @@ class DockerProductionConfigTest extends TestCase
 
         // The password is read from standard input, never passed as an argument.
         $this->assertSame(
-            ['sh', '-c', "exec docker-entrypoint.sh redis-server - <<EOF\nappendonly yes\nrequirepass \$\$REDIS_PASSWORD\nEOF\n"],
+            ['sh', '-c', "exec docker-entrypoint.sh redis-server - <<EOF\nappendonly yes\nrequirepass \$\$REDIS_PASSWORD\nrename-command RESTORE \"\"\nrename-command RESTORE-ASKING \"\"\nEOF\n"],
             $services['redis']['command'],
         );
         $this->assertStringNotContainsString('--requirepass', implode(' ', $services['redis']['command']));
